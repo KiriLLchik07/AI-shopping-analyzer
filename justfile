@@ -10,8 +10,8 @@
 @start:
     docker compose up -d
 
-@backend:
-    uv run --project backend uvicorn backend.app.main:app --reload
+@build:
+    docker compose up -d --build
 
 [working-directory: 'backend']
 @migration_revision message:
