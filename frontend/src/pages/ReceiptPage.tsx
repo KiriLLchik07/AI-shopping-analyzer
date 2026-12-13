@@ -73,8 +73,14 @@ function ReceiptContent({ id }: { id: string }) {
   const confirmed = data.receipt_status === 'confirmed'
   const editable = !processing
   const actionPending = confirm.isPending || reprocess.isPending || reviewManually.isPending
-  const totalsComplete =
-    data.items.length > 0 && data.items.every((item) => item.total_price != null)
+  const needsReview = data.receipt_status === 'needs_review'
+  const hasItems = data.items.length > 0
+  const incompleteItems = data.items.some(
+    (item) => item.quantity == null || item.unit_price == null || item.total_price == null,
+  )
+  const missingDate = data.purchase_datetime == null
+  const missingTotal = data.total_amount == null
+  const totalsComplete = hasItems && data.items.every((item) => item.total_price != null)
   const sum = totalsComplete
     ? data.items.reduce((total, item) => total + cents(item.total_price!), 0n)
     : null
@@ -96,7 +102,11 @@ function ReceiptContent({ id }: { id: string }) {
               processingStatus={data.processing_status}
             />
           </div>
-          <p>{dateTime(data.purchase_datetime || data.created_at)}</p>
+          <p>
+            {data.purchase_datetime
+              ? dateTime(data.purchase_datetime)
+              : 'Загружен ' + dateTime(data.created_at)}
+          </p>
         </div>
         <strong className="receipt-head-total">{money(data.total_amount)}</strong>
       </header>
@@ -179,8 +189,15 @@ function ReceiptContent({ id }: { id: string }) {
                       ? 'Заполните реквизиты и товары вручную, чтобы перейти к проверке.'
                       : 'Подтвердите чек, когда все данные верны. После этого расходы появятся в аналитике.'}
                   </p>
-                  {data.receipt_status === 'needs_review' && !data.purchase_datetime && (
-                    <p>Укажите дату покупки в реквизитах чека.</p>
+                  {needsReview && (
+                    <>
+                      {missingDate && <p>Укажите дату покупки в реквизитах чека.</p>}
+                      {missingTotal && <p>Укажите итоговую сумму в реквизитах чека.</p>}
+                      {!hasItems && <p>Добавьте хотя бы один товар.</p>}
+                      {incompleteItems && (
+                        <p>Заполните количество, цену и сумму у каждой позиции.</p>
+                      )}
+                    </>
                   )}
                   {failedDraft ? (
                     <Button
@@ -195,10 +212,12 @@ function ReceiptContent({ id }: { id: string }) {
                     <Button
                       size="3"
                       disabled={
-                        data.receipt_status !== 'needs_review' ||
+                        !needsReview ||
                         dirty.size > 0 ||
-                        !data.purchase_datetime ||
-                        !totalsComplete ||
+                        missingDate ||
+                        missingTotal ||
+                        !hasItems ||
+                        incompleteItems ||
                         actionPending
                       }
                       loading={confirm.isPending}
