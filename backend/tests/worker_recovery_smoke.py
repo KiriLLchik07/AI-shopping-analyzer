@@ -13,6 +13,7 @@ from backend.app.db.base import Base
 from backend.app.db.session import SessionLocal, engine
 from backend.app.models import Receipt, ReceiptItem, User
 from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
+from backend.app.schemas.ocr import OcrFragment, OcrResult
 from backend.app.schemas.processing import ReceiptProcessingResult
 from backend.app.schemas.request import ReceiptItemCreateRequest
 from backend.app.services.receipt_pipeline import ReceiptPipeline
@@ -24,16 +25,32 @@ from backend.app.workers.worker import CorrelationWorker
 
 
 class SmokePipeline(ReceiptPipeline):
+    def wait_for_termination(self) -> None:
+        queue_connection.set(os.environ["RECOVERY_SMOKE_READY"], os.getpid(), ex=120)
+        time.sleep(120)
+
     def preprocess(self, source):
-        if os.environ["RECOVERY_SMOKE_MODE"] == "block":
-            queue_connection.set(
-                os.environ["RECOVERY_SMOKE_READY"], os.getpid(), ex=120
-            )
-            time.sleep(120)
+        mode = os.environ["RECOVERY_SMOKE_MODE"]
+        if mode == "resume":
+            raise AssertionError("Preprocessing was repeated despite saved OCR")
+        if mode == "block_preprocessing":
+            self.wait_for_termination()
         return b"image"
 
     def recognize(self, image):
         return "Milk"
+
+    def recognize_with_metadata(self, image: bytes) -> OcrResult:
+        return OcrResult(
+            raw_text=self.recognize(image),
+            fragments=(OcrFragment(text="Milk", confidence=0.9),),
+        )
+
+    def parse_with_metadata(self, result: OcrResult) -> ReceiptProcessingResult:
+        assert result.fragments == (OcrFragment(text="Milk", confidence=0.9),)
+        if os.environ["RECOVERY_SMOKE_MODE"] == "block_parsing":
+            self.wait_for_termination()
+        return self.parse(result.raw_text)
 
     def parse(self, raw_text):
         return ReceiptProcessingResult(
@@ -64,7 +81,7 @@ def child_worker():
     worker.work(burst=True, with_scheduler=True, logging_level="WARNING")
 
 
-def run_scenario(kill_parent):
+def run_scenario(kill_parent: bool, *, after_ocr: bool = False) -> None:
     processes = []
     ready_key = f"recovery-smoke:{uuid4()}"
     job = retry_job = None
@@ -100,13 +117,19 @@ def run_scenario(kill_parent):
         assert advance_due_receipt()
         job = Job.fetch(receipt_job_id(receipt_id, 1), connection=queue_connection)
         cid = job.meta["correlation_id"]
-        first = spawn("block")
+        first = spawn("block_parsing" if after_ocr else "block_preprocessing")
         deadline = time.monotonic() + 30
         while not (horse_pid := queue_connection.get(ready_key)):
             if first.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError("Worker did not start the pipeline")
             time.sleep(0.1)
 
+        if after_ocr:
+            with SessionLocal() as session:
+                receipt = session.get(Receipt, receipt_id)
+                assert receipt.processing_status == ProcessingStatus.PARSING
+                assert receipt.raw_ocr_text == "Milk"
+                assert receipt.ocr_fragments == [{"text": "Milk", "confidence": 0.9}]
         if kill_parent:
             os.killpg(first.pid, signal.SIGKILL)
             first.wait(timeout=10)
@@ -129,7 +152,7 @@ def run_scenario(kill_parent):
         retry_job = Job.fetch(
             receipt_job_id(receipt_id, version), connection=queue_connection
         )
-        assert spawn("success").wait(timeout=30) == 0
+        assert spawn("resume" if after_ocr else "success").wait(timeout=30) == 0
         assert retry_job.get_status() == JobStatus.FINISHED
         assert retry_job.meta["correlation_id"] == cid
         with SessionLocal() as session:
@@ -142,7 +165,8 @@ def run_scenario(kill_parent):
             ).all()
             assert len(items) == 1
         print(
-            f"PASS: {'worker process group' if kill_parent else 'work horse'} killed and recovered",
+            f"PASS: {'worker process group' if kill_parent else 'work horse'} killed "
+            f"{'after OCR' if after_ocr else 'before OCR'} and recovered",
             flush=True,
         )
     finally:
@@ -168,3 +192,4 @@ if __name__ == "__main__":
         Base.metadata.create_all(engine)
         run_scenario(kill_parent=True)
         run_scenario(kill_parent=False)
+        run_scenario(kill_parent=True, after_ocr=True)

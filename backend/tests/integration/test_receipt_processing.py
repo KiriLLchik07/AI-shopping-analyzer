@@ -1,11 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from threading import Barrier, Event
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
+from rq.timeouts import JobTimeoutException
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from backend.app.api.dependencies.auth import get_current_user
 from backend.app.core.exceptions import ReceiptProcessingConflictError
@@ -18,7 +20,7 @@ from backend.app.ocr.exceptions import OcrConfigurationError, OcrRecognitionErro
 from backend.app.repositories.receipt_processing_repository import (
     ReceiptProcessingRepository,
 )
-from backend.app.schemas.ocr import OcrResult
+from backend.app.schemas.ocr import OcrFragment, OcrResult
 from backend.app.schemas.orientation import OrientationDecision, OrientationReport
 from backend.app.schemas.processing import (
     ReceiptPreprocessingResult,
@@ -35,7 +37,7 @@ from backend.app.services.receipt_processing_service import (
     SaveProcessingOutcome,
 )
 from backend.app.storage.exception import ObjectStorageError
-from backend.app.workers import jobs
+from backend.app.workers import jobs, receipt_dispatcher
 
 pytestmark = pytest.mark.integration
 
@@ -167,25 +169,20 @@ def test_empty_ocr_text_is_saved_and_not_replaced_by_parser(receipt_id):
         assert receipt.ocr_confidence is None
 
 
-@pytest.mark.parametrize("reprocess", [False, True])
-def test_new_attempt_clears_ocr_and_rejects_old_results(receipt_id, reprocess):
+def test_manual_retry_clears_ocr_and_rejects_old_results(receipt_id):
     service = start_ocr(receipt_id)
     old = OcrResult(raw_text="old text", confidence=0.4)
     assert service.save_ocr_result(receipt_id, old)
     assert service.mark_failed(receipt_id)
-    version = 1
-    if reprocess:
-        with SessionLocal() as session:
-            owner = session.get(Receipt, receipt_id).receipt_user_id
-        version = service.prepare_process(receipt_id, owner, False).processing_version
-        with SessionLocal() as session:
-            receipt = session.get(Receipt, receipt_id)
-            assert receipt.raw_ocr_text is None and receipt.ocr_confidence is None
-    set_processing_status(receipt_id, ProcessingStatus.QUEUED)
-    assert service.start_processing(receipt_id, version) is not None
+    with SessionLocal() as session:
+        owner = session.get(Receipt, receipt_id).receipt_user_id
+    version = service.prepare_process(receipt_id, owner, False).processing_version
+    source = service.start_processing(receipt_id, version)
+    assert source is not None and source.ocr_result is None
     with SessionLocal() as session:
         receipt = session.get(Receipt, receipt_id)
         assert receipt.raw_ocr_text is None and receipt.ocr_confidence is None
+        assert receipt.ocr_fragments is None
     assert not service.save_ocr_result(receipt_id, old, version)
     assert service.advance_status(
         receipt_id,
@@ -193,8 +190,7 @@ def test_new_attempt_clears_ocr_and_rejects_old_results(receipt_id, reprocess):
         ProcessingStatus.OCR_PROCESSING,
         version,
     )
-    if reprocess:
-        assert not service.save_ocr_result(receipt_id, old, 1)
+    assert not service.save_ocr_result(receipt_id, old, 1)
     fresh = OcrResult(raw_text="new text", confidence=0.95)
     assert service.save_ocr_result(receipt_id, fresh, version)
     assert not service.save_ocr_result(receipt_id, old, version)
@@ -202,6 +198,113 @@ def test_new_attempt_clears_ocr_and_rejects_old_results(receipt_id, reprocess):
         receipt = session.get(Receipt, receipt_id)
         assert receipt.raw_ocr_text == fresh.raw_text
         assert receipt.ocr_confidence == fresh.confidence
+
+
+@pytest.mark.parametrize(
+    "ocr_result",
+    [
+        OcrResult(raw_text="", fragments=()),
+        OcrResult(
+            raw_text="Молоко\nХлеб",
+            confidence=0.8,
+            fragments=(
+                OcrFragment(text="Молоко", confidence=0.7),
+                OcrFragment(text="Хлеб", confidence=0.9),
+            ),
+        ),
+    ],
+)
+def test_automatic_retry_resumes_from_saved_ocr(receipt_id, monkeypatch, ocr_result):
+    provider = Mock()
+    provider.recognize.return_value = ocr_result
+    pipeline = configured_ocr_pipeline(provider)
+    parse = Mock(side_effect=[JobTimeoutException("Job timed out"), make_result()])
+    monkeypatch.setattr(pipeline, "parse_with_metadata", parse)
+    monkeypatch.setattr(jobs, "get_receipt_pipeline", lambda: pipeline)
+
+    with pytest.raises(JobTimeoutException):
+        jobs.process_receipt(str(receipt_id), 1)
+    with SessionLocal.begin() as session:
+        receipt = session.get(Receipt, receipt_id)
+        assert receipt.processing_status == ProcessingStatus.RETRY_SCHEDULED
+        assert receipt.processing_error_code == "processing_timeout"
+        assert receipt.items == []
+        receipt.ocr_due_at = datetime.now(UTC)
+
+    assert receipt_dispatcher.advance_due_receipt()
+    assert (
+        ReceiptProcessingService(SessionLocal).save_result(receipt_id, make_result(), 1)
+        == SaveProcessingOutcome.STALE_JOB
+    )
+    jobs.process_receipt(str(receipt_id), 2)
+
+    provider.recognize.assert_called_once_with(b"normalized-image")
+    pipeline.object_storage.download.assert_called_once()
+    assert parse.call_args_list == [call(ocr_result), call(ocr_result)]
+    with SessionLocal() as session:
+        receipt = session.get(Receipt, receipt_id)
+        assert receipt.processing_status == ProcessingStatus.SUCCEEDED
+        assert receipt.receipt_status == ReceiptReviewStatus.NEEDS_REVIEW
+        assert receipt.processing_version == 2
+        assert receipt.automatic_ocr_retries == 1
+        assert receipt.raw_ocr_text == ocr_result.raw_text
+        assert receipt.ocr_confidence == ocr_result.confidence
+        assert receipt.orientation_report is not None
+        assert len(receipt.items) == 2
+
+
+def test_legacy_raw_text_without_fragments_starts_with_preprocessing(receipt_id):
+    with SessionLocal.begin() as session:
+        receipt = session.get(Receipt, receipt_id)
+        receipt.raw_ocr_text = "Text from an older worker"
+
+    source = ReceiptProcessingService(SessionLocal).start_processing(receipt_id)
+
+    assert source is not None and source.ocr_result is None
+    with SessionLocal() as session:
+        receipt = session.get(Receipt, receipt_id)
+        assert receipt.processing_status == ProcessingStatus.PREPROCESSING
+        assert receipt.raw_ocr_text is None
+
+
+def test_retry_after_database_disconnect_during_save_keeps_ocr(receipt_id, monkeypatch):
+    provider = Mock()
+    provider.recognize.return_value = OcrResult(raw_text="Молоко")
+    pipeline = configured_ocr_pipeline(provider)
+    monkeypatch.setattr(pipeline, "parse", Mock(return_value=make_result()))
+    monkeypatch.setattr(jobs, "get_receipt_pipeline", lambda: pipeline)
+    store_result = ReceiptProcessingRepository.store_result
+
+    def disconnect_before_commit(
+        repository: ReceiptProcessingRepository, **kwargs
+    ) -> None:
+        store_result(repository, **kwargs)
+        pid = repository.session.scalar(select(func.pg_backend_pid()))
+        with SessionLocal() as control:
+            assert control.scalar(select(func.pg_terminate_backend(pid, 5000)))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            ReceiptProcessingRepository, "store_result", disconnect_before_commit
+        )
+        with pytest.raises(OperationalError):
+            jobs.process_receipt(str(receipt_id), 1)
+
+    with SessionLocal.begin() as session:
+        receipt = session.get(Receipt, receipt_id)
+        assert receipt.processing_status == ProcessingStatus.RETRY_SCHEDULED
+        assert receipt.processing_result_saved_at is None
+        assert receipt.items == []
+        receipt.ocr_due_at = datetime.now(UTC)
+
+    assert receipt_dispatcher.advance_due_receipt()
+    jobs.process_receipt(str(receipt_id), 2)
+
+    provider.recognize.assert_called_once_with(b"normalized-image")
+    with SessionLocal() as session:
+        receipt = session.get(Receipt, receipt_id)
+        assert receipt.processing_status == ProcessingStatus.SUCCEEDED
+        assert len(receipt.items) == 2
 
 
 @pytest.mark.parametrize(

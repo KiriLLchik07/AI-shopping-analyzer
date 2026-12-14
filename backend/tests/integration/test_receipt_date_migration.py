@@ -83,6 +83,7 @@ def test_migration_returns_completed_receipt_without_date_to_review(monkeypatch)
             assert receipt.ocr_due_at is None
             assert receipt.image_object_key == image_key
             assert receipt.total_amount == Decimal("100.00")
+            assert receipt.ocr_fragments is None
 
             item = session.get(ReceiptItem, item_id)
             assert item is not None

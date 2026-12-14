@@ -149,7 +149,7 @@ def test_missing_queued_job_is_sent_again(receipt_id):
     assert dispatch_queue.job_ids == [job_id]
 
 
-def test_stalled_worker_is_recovered_and_late_write_is_ignored(receipt_id):
+def test_stalled_worker_is_recovered_and_late_write_is_ignored(receipt_id, caplog):
     assert receipt_dispatcher.advance_due_receipt()
     service = ReceiptProcessingService(SessionLocal)
     assert service.start_processing(receipt_id, 1)
@@ -158,6 +158,14 @@ def test_stalled_worker_is_recovered_and_late_write_is_ignored(receipt_id):
     make_due(receipt_id)
     assert receipt_dispatcher.advance_due_receipt()
     assert read_attempt(receipt_id) == (ProcessingStatus.RETRY_SCHEDULED, 2, 1)
+    with SessionLocal() as session:
+        assert (
+            session.get(Receipt, receipt_id).processing_error_code
+            == "processing_timeout"
+        )
+    assert "stage=preprocessing" in caplog.text
+    assert "elapsed_seconds=" in caplog.text
+    assert "next_status=retry_scheduled" in caplog.text
     assert (
         service.save_result(receipt_id, ReceiptProcessingResult(items=()), 1)
         == SaveProcessingOutcome.STALE_JOB
