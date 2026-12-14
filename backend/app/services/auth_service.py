@@ -48,13 +48,17 @@ class AuthService:
         return user
 
     def change_password(self, user: User, payload: ChangePasswordRequest) -> None:
-        if not verify_password(payload.current_password, user.user_password_hash):
+        user = self.repository.get_user_by_id(user.user_id, for_update=True)
+        if user is None or not verify_password(
+            payload.current_password, user.user_password_hash
+        ):
             raise InvalidCurrentPasswordError
 
         if verify_password(payload.new_password, user.user_password_hash):
             raise PasswordReuseError
 
         user.user_password_hash = hash_password(payload.new_password)
+        user.session_version += 1
         self.db_session.flush()
         delete_all_user_sessions(user.user_id)
         self.db_session.commit()

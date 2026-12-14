@@ -25,6 +25,9 @@ class User(Base):
         String(50), nullable=False, unique=True, index=True
     )
     user_password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    session_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
+    )
     user_age: Mapped[int | None] = mapped_column(Integer)
     user_country: Mapped[str | None] = mapped_column(String(30))
     user_city: Mapped[str | None] = mapped_column(String(50))

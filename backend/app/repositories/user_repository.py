@@ -27,5 +27,7 @@ class UserRepository:
         self.db_session.flush()
         return user
 
-    def get_user_by_id(self, user_id: UUID) -> User | None:
-        return self.db_session.get(User, user_id)
+    def get_user_by_id(self, user_id: UUID, *, for_update: bool = False) -> User | None:
+        return self.db_session.get(
+            User, user_id, with_for_update=for_update, populate_existing=for_update
+        )

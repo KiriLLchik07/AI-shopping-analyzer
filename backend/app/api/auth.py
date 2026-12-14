@@ -53,7 +53,7 @@ def auth_login(
 
     reset_failures(payload.user_mail, client_ip)
 
-    session_id = create_session(user.user_id)
+    session_id = create_session(user.user_id, user.session_version)
 
     response.set_cookie(
         key="session_id",
