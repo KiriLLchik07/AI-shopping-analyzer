@@ -17,6 +17,7 @@ from rq.job import Job
 from sqlalchemy.exc import OperationalError
 
 from backend.app.core.logging import log_context
+from backend.app.core.receipt_processing_errors import is_processing_timeout
 from backend.app.db.session import SessionLocal
 from backend.app.schemas.processing_metrics import MetricOutcome, ProcessingStage
 from backend.app.services.processing_metrics_service import processing_metrics
@@ -48,7 +49,7 @@ def is_interruption_error(error: BaseException) -> bool:
 
 
 def is_retryable_error(error: BaseException) -> bool:
-    if is_interruption_error(error):
+    if is_interruption_error(error) or is_processing_timeout(error):
         return True
     if isinstance(error, OperationalError):
         sqlstate = getattr(error.orig, "sqlstate", None) or ""

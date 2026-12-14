@@ -8,6 +8,7 @@ from types import FrameType
 from redis.exceptions import RedisError
 from rq.exceptions import NoSuchJobError
 from rq.job import Job, JobStatus
+from rq.timeouts import JobTimeoutException
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -15,7 +16,11 @@ from backend.app.core.logging import configure_logging, log_context
 from backend.app.db.session import SessionLocal
 from backend.app.models.enums import RUNNING_PROCESSING_STATUSES, ProcessingStatus
 from backend.app.models.receipt import Receipt
-from backend.app.services.receipt_processing_service import record_processing_failure
+from backend.app.services.receipt_processing_service import (
+    PROCESSING_TIMEOUT_SECONDS,
+    RECOVERY_GRACE_SECONDS,
+    record_processing_failure,
+)
 from backend.app.workers.queue import (
     dispatch_connection,
     enqueue_receipt,
@@ -69,17 +74,31 @@ def advance_due_receipt() -> bool:
             return False
 
         status = receipt.processing_status
-        if status in RUNNING_PROCESSING_STATUSES:
-            record_processing_failure(
-                receipt, TimeoutError("Processing lease expired"), retryable=True
-            )
-            return True
-
         with log_context(
             correlation_id=receipt.ocr_correlation_id,
             receipt_id=str(receipt.receipt_id),
             processing_version=receipt.processing_version,
         ):
+            deadline = receipt.ocr_due_at
+            if status in RUNNING_PROCESSING_STATUSES and deadline is not None:
+                elapsed = (
+                    (now - deadline).total_seconds()
+                    + PROCESSING_TIMEOUT_SECONDS
+                    + RECOVERY_GRACE_SECONDS
+                )
+                record_processing_failure(
+                    receipt,
+                    JobTimeoutException("Processing deadline exceeded"),
+                    retryable=True,
+                )
+                logger.warning(
+                    "Receipt processing deadline exceeded stage=%s elapsed_seconds=%.1f next_status=%s automatic_retries=%s",
+                    status,
+                    elapsed,
+                    receipt.processing_status,
+                    receipt.automatic_ocr_retries,
+                )
+                return True
             try:
                 if status == ProcessingStatus.QUEUED:
                     _check_queued_receipt(receipt, now)

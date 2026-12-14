@@ -1,6 +1,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
+from rq.timeouts import JobTimeoutException
 
 from backend.app.core.exceptions import ReceiptProcessingConflictError
 from backend.app.ocr.exceptions import OcrConfigurationError, OcrRecognitionError
@@ -16,14 +17,30 @@ class SafeProcessingError(BaseModel):
         "processing_failed",
         "ocr_not_configured",
         "ocr_failed",
+        "processing_timeout",
     ]
 
     message: str
 
 
+def is_processing_timeout(error: BaseException | None) -> bool:
+    seen: set[int] = set()
+    while error is not None and id(error) not in seen:
+        if isinstance(error, JobTimeoutException):
+            return True
+        seen.add(id(error))
+        error = error.__cause__
+    return False
+
+
 def get_safe_processing_error(
     error: Exception | None,
 ) -> SafeProcessingError:
+    if is_processing_timeout(error):
+        return SafeProcessingError(
+            code="processing_timeout",
+            message="Обработка чека заняла слишком много времени. Заполните его вручную или повторите распознавание.",
+        )
     if isinstance(error, OcrConfigurationError):
         return SafeProcessingError(
             code="ocr_not_configured",

@@ -130,23 +130,34 @@ class ReceiptProcessingService:
             }:
                 return
 
-            source = ReceiptProcessingInput(
-                receipt_id=receipt.receipt_id, image_object_key=receipt.image_object_key
-            )
-
+            ocr_result = None
+            if receipt.raw_ocr_text is not None and receipt.ocr_fragments is not None:
+                ocr_result = OcrResult.model_validate(
+                    {
+                        "raw_text": receipt.raw_ocr_text,
+                        "confidence": receipt.ocr_confidence,
+                        "fragments": receipt.ocr_fragments,
+                    }
+                )
             repository.set_status(
                 receipt,
-                ProcessingStatus.PREPROCESSING,
+                ProcessingStatus.PREPROCESSING
+                if ocr_result is None
+                else ProcessingStatus.PARSING,
                 clear_error=True,
-                clear_orientation_report=True,
-                clear_ocr_result=True,
+                clear_orientation_report=ocr_result is None,
+                clear_ocr_result=ocr_result is None,
             )
 
             receipt.ocr_due_at = datetime.now(UTC) + timedelta(
                 seconds=PROCESSING_TIMEOUT_SECONDS + RECOVERY_GRACE_SECONDS
             )
 
-        return source
+            return ReceiptProcessingInput(
+                receipt_id=receipt.receipt_id,
+                image_object_key=receipt.image_object_key,
+                ocr_result=ocr_result,
+            )
 
     def advance_status(
         self,
