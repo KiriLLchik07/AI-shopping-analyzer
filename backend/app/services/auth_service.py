@@ -14,7 +14,10 @@ from backend.app.schemas.request import (
     UserLoginRequest,
     UserRegisterRequest,
 )
-from backend.app.services.session_service import delete_all_user_sessions
+from backend.app.services.session_service import (
+    SessionIdentity,
+    delete_all_user_sessions,
+)
 
 
 class AuthService:
@@ -47,14 +50,22 @@ class AuthService:
 
         return user
 
-    def change_password(self, user: User, payload: ChangePasswordRequest) -> None:
-        if not verify_password(payload.current_password, user.user_password_hash):
+    def change_password(
+        self, user: User, payload: ChangePasswordRequest
+    ) -> SessionIdentity:
+        user = self.repository.get_user_by_id(user.user_id, for_update=True)
+        if user is None or not verify_password(
+            payload.current_password, user.user_password_hash
+        ):
             raise InvalidCurrentPasswordError
 
         if verify_password(payload.new_password, user.user_password_hash):
             raise PasswordReuseError
 
         user.user_password_hash = hash_password(payload.new_password)
+        user.session_version += 1
+        identity = SessionIdentity(user.user_id, user.session_version)
         self.db_session.flush()
         delete_all_user_sessions(user.user_id)
         self.db_session.commit()
+        return identity

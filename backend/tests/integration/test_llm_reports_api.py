@@ -160,7 +160,7 @@ def owner(client):
         )
         session.flush()
         user_id, receipt_id = user.user_id, current.receipt_id
-    client.cookies.set("session_id", create_session(user_id))
+    client.cookies.set("session_id", create_session(user_id, version=0))
     return user_id, receipt_id
 
 

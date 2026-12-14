@@ -8,7 +8,7 @@ from backend.app.core.exceptions import InvalidSessionError, SessionRequiredErro
 from backend.app.db.session import SessionLocal, get_db
 from backend.app.models.user import User
 from backend.app.repositories.user_repository import UserRepository
-from backend.app.services.session_service import get_session_user_id
+from backend.app.services.session_service import get_session_identity
 
 
 def get_current_user(
@@ -19,10 +19,12 @@ def get_current_user(
     if session_id is None:
         raise SessionRequiredError
 
-    user_id = get_session_user_id(session_id)
-    user = UserRepository(db_session).get_user_by_id(user_id) if user_id else None
+    identity = get_session_identity(session_id)
+    if identity is None:
+        raise InvalidSessionError
 
-    if user is None:
+    user = UserRepository(db_session).get_user_by_id(identity.user_id)
+    if user is None or user.session_version != identity.version:
         raise InvalidSessionError
 
     return user
