@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from PIL import Image
@@ -79,7 +79,7 @@ def test_redis_outage_preserves_dispatch_request(receipt_id, monkeypatch):
     assert dispatch_queue.job_ids == [receipt_job_id(receipt_id, 1)]
 
 
-def test_upload_stays_durable_when_dispatch_cannot_reach_redis(client, monkeypatch):
+def test_upload_is_dispatched_after_redis_recovers(client, monkeypatch):
     with SessionLocal.begin() as session:
         owner = User(
             user_name="Upload",
@@ -104,7 +104,7 @@ def test_upload_stays_durable_when_dispatch_cannot_reach_redis(client, monkeypat
             files={"file": ("receipt.png", image.getvalue(), "image/png")},
         )
         assert response.status_code == 201, response.text
-        receipt_id = response.json()["receipt_id"]
+        receipt_id = UUID(response.json()["receipt_id"])
         assert response.json()["processing_status"] == "pending_dispatch"
         assert receipt_dispatcher.advance_due_receipt()
         assert (
@@ -112,6 +112,12 @@ def test_upload_stays_durable_when_dispatch_cannot_reach_redis(client, monkeypat
             == "pending_dispatch"
         )
     storage.upload.assert_called_once()
+    assert dispatch_queue.job_ids == []
+
+    make_due(receipt_id)
+    assert receipt_dispatcher.advance_due_receipt()
+    assert read_attempt(receipt_id) == (ProcessingStatus.QUEUED, 1, 0)
+    assert dispatch_queue.job_ids == [receipt_job_id(receipt_id, 1)]
 
 
 def test_unconfirmed_enqueue_is_deduplicated(receipt_id):
