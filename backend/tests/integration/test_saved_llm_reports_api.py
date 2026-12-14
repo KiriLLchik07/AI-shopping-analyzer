@@ -80,7 +80,7 @@ def saved_data(client, monkeypatch):
         pytest.fail("Reading reports must not initialize an LLM provider")
 
     monkeypatch.setitem(app.dependency_overrides, get_llm_provider, forbid_provider)
-    client.cookies.set("session_id", create_session(first))
+    client.cookies.set("session_id", create_session(first, version=0))
     return first, foreign, empty
 
 
@@ -136,7 +136,7 @@ def test_foreign_and_missing_reports_are_indistinguishable(saved_data, client):
 
 def test_other_user_can_only_read_own_reports(saved_data, client):
     _, foreign, _ = saved_data
-    client.cookies.set("session_id", create_session(foreign))
+    client.cookies.set("session_id", create_session(foreign, version=0))
     assert [i["report_id"] for i in client.get(URL).json()["items"]] == [
         str(UUID(int=64))
     ]
@@ -172,7 +172,7 @@ def test_invalid_report_uuid_is_rejected(saved_data, client):
 def test_empty_list_and_page_beyond_end(saved_data, client):
     beyond = client.get(URL, params={"page": 99}).json()
     assert beyond["items"] == [] and beyond["total"] == 3
-    client.cookies.set("session_id", create_session(saved_data[2]))
+    client.cookies.set("session_id", create_session(saved_data[2], version=0))
     empty = client.get(URL).json()
     assert empty["items"] == [] and empty["total"] == empty["total_pages"] == 0
 

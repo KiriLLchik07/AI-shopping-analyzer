@@ -1,4 +1,5 @@
 import time
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +10,7 @@ from backend.app.core.config import setting
 from backend.app.core.security import verify_password
 from backend.app.main import app
 from backend.app.models.user import User
-from backend.app.services.session_service import redis_client
+from backend.app.services.session_service import create_session, redis_client
 
 pytestmark = pytest.mark.integration
 
@@ -55,6 +56,7 @@ def change_password(
 def assert_password_is_not_exposed(response_data: dict) -> None:
     assert "user_password" not in response_data
     assert "user_password_hash" not in response_data
+    assert "session_version" not in response_data
 
 
 def test_registration_stores_only_password_hash(
@@ -315,6 +317,52 @@ def test_change_password_revokes_all_sessions(
 
     assert login_user(client, USER_PAYLOAD["user_password"]).status_code == 401
     assert login_user(client, NEW_PASSWORD).status_code == 200
+    assert client.get("/api/auth/me").status_code == 200
+
+
+def test_session_issued_for_previous_password_version_is_rejected(
+    client: TestClient,
+) -> None:
+    registration = register_user(client)
+    assert registration.status_code == 201
+    user_id = UUID(registration.json()["user_id"])
+    assert login_user(client, USER_PAYLOAD["user_password"]).status_code == 200
+    assert (
+        change_password(client, USER_PAYLOAD["user_password"], NEW_PASSWORD).status_code
+        == 204
+    )
+
+    with TestClient(app) as stale_client:
+        stale_client.cookies.set("session_id", create_session(user_id, version=0))
+        assert stale_client.get("/api/auth/me").status_code == 401
+        assert login_user(client, NEW_PASSWORD).status_code == 200
+        assert client.get("/api/auth/me").status_code == 200
+
+
+def test_legacy_session_is_revoked_even_if_redis_entry_remains(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registration = register_user(client)
+    assert registration.status_code == 201
+    assert login_user(client, USER_PAYLOAD["user_password"]).status_code == 200
+    token = client.cookies["session_id"]
+    (key,) = redis_client.scan_iter("auth_session:*")
+    redis_client.set(key, registration.json()["user_id"], ex=300)
+
+    assert client.get("/api/auth/me").status_code == 200
+    monkeypatch.setattr(
+        "backend.app.services.auth_service.delete_all_user_sessions",
+        lambda user_id: None,
+    )
+    assert (
+        change_password(client, USER_PAYLOAD["user_password"], NEW_PASSWORD).status_code
+        == 204
+    )
+
+    assert redis_client.exists(key)
+    with TestClient(app) as legacy_client:
+        legacy_client.cookies.set("session_id", token)
+        assert legacy_client.get("/api/auth/me").status_code == 401
 
 
 def test_duplicate_email_is_rejected(client: TestClient) -> None:
