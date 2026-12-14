@@ -630,30 +630,29 @@ def run(base_url):
         ).to_have_count(0)
         api.receipt.update(receipt_status="draft", processing_status="failed")
         page.reload()
-        page.get_by_role("button", name="Распознать повторно", exact=True).click()
-        expect(page.get_by_role("alertdialog")).to_be_visible()
+        retry = page.get_by_role("button", name="Распознать повторно", exact=True)
+        dialog = page.get_by_role("alertdialog")
+        retry.click()
+        expect(dialog).to_be_visible()
         assert not any(call[1].endswith("/reprocess") for call in api.calls)
-        page.get_by_role("alertdialog").get_by_role(
-            "button", name="Отмена", exact=True
-        ).click()
-        page.get_by_role("button", name="Распознать повторно", exact=True).click()
-        page.get_by_role("alertdialog").get_by_role(
-            "button", name="Повторить распознавание"
-        ).click()
-        expect(page.locator(".processing-panel")).to_be_visible()
-        api.processing = 0
-        api.receipt.update(
-            receipt_status="draft",
-            processing_status="failed",
-            manual_ocr_attempts_remaining=0,
-        )
-        page.reload()
+        dialog.get_by_role("button", name="Отмена", exact=True).click()
+
+        for remaining in (3, 2, 1):
+            retry.click()
+            expect(dialog).to_contain_text(f"Осталось ручных попыток: {remaining}.")
+            dialog.get_by_role(
+                "button", name="Повторить распознавание", exact=True
+            ).click()
+            expect(page.locator(".processing-panel")).to_be_visible()
+            api.processing = 0
+            api.receipt.update(receipt_status="draft", processing_status="failed")
+            page.reload()
+
+        assert sum(call[1].endswith("/reprocess") for call in api.calls) == 3
         expect(
             page.get_by_text("Ручные попытки исчерпаны.", exact=False)
         ).to_be_visible()
-        expect(
-            page.get_by_role("button", name="Распознать повторно", exact=True)
-        ).to_have_count(0)
+        expect(retry).to_have_count(0)
         page.get_by_role("button", name="Перейти к ручной проверке").click()
         page.get_by_role("button", name="Подтвердить чек", exact=True).click()
         expect(

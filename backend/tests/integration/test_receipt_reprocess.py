@@ -137,6 +137,12 @@ def test_items_require_consent_and_remain_until_success(
     saved = snapshot(receipt_id)
     assert list(saved["items"].values()) == ["Replacement"]
     assert set(saved["items"]).isdisjoint(original)
+    repeat = owner_client.post(url, json={"replace_items": True})
+    assert repeat.status_code == 409
+    details = owner_client.get(f"/api/receipts/{receipt_id}").json()
+    assert details["receipt_status"] == "needs_review"
+    assert details["processing_status"] == "succeeded"
+    assert details["manual_ocr_attempts_remaining"] == 2
     jobs.process_receipt(str(receipt_id), 2)
     assert snapshot(receipt_id) == saved
 
@@ -288,7 +294,16 @@ def test_three_manual_restarts_then_manual_confirmation(receipt_owner, owner_cli
             owner_client.get(url).json()["manual_ocr_attempts_remaining"] == remaining
         )
 
-    assert owner_client.post(f"{url}/reprocess").status_code == 409
+    exhausted = owner_client.get(url).json()
+    queued_jobs = receipt_queue.get_job_ids()
+    rejected = owner_client.post(f"{url}/reprocess")
+    assert rejected.status_code == 409
+    assert rejected.json()["detail"] == (
+        "Все ручные попытки использованы. Заполните чек вручную."
+    )
+    assert owner_client.get(url).json() == exhausted
+    assert receipt_queue.get_job_ids() == queued_jobs
+    assert not advance_due_receipt()
     assert owner_client.patch(url, json={"total_amount": "100"}).status_code == 200
     item = {
         "raw_name": "Milk",
@@ -315,10 +330,12 @@ def test_three_manual_restarts_then_manual_confirmation(receipt_owner, owner_cli
     )
 
 
-def test_concurrent_reprocess_requests_only_prepare_one_version(receipt_owner):
+def test_concurrent_reprocess_requests_only_use_last_attempt_once(receipt_owner):
     receipt_id, owner = receipt_owner
     service = ReceiptProcessingService(SessionLocal)
     barrier = Barrier(2)
+    with SessionLocal.begin() as session:
+        session.get(Receipt, receipt_id).manual_ocr_runs = 2
 
     def prepare():
         barrier.wait(timeout=5)
@@ -332,7 +349,10 @@ def test_concurrent_reprocess_requests_only_prepare_one_version(receipt_owner):
     with ThreadPoolExecutor(max_workers=2) as executor:
         futures = [executor.submit(prepare) for _ in range(2)]
         assert {future.result(timeout=10) for future in futures} == {2, "conflict"}
-    assert snapshot(receipt_id)["version"] == 2
+    with SessionLocal() as session:
+        receipt = session.get(Receipt, receipt_id)
+        assert receipt.processing_version == 2
+        assert receipt.manual_ocr_runs == 3
 
 
 def test_queue_sends_receipt_id_and_version_only(receipt_owner):
