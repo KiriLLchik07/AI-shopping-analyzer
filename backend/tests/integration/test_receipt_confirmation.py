@@ -425,3 +425,52 @@ def test_confirmation_time_rolls_back_with_status(review_receipt, monkeypatch):
         receipt = session.get(Receipt, receipt_id)
         assert receipt.receipt_status == ReceiptReviewStatus.NEEDS_REVIEW
         assert receipt.confirmed_at is None
+
+
+def test_confirmation_requires_purchase_datetime(review_receipt, client):
+    receipt_id, _, _ = review_receipt
+    url = f"/api/receipts/{receipt_id}"
+
+    assert client.patch(url, json={"purchase_datetime": None}).status_code == 200
+    response = client.post(f"{url}/confirm")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Укажите дату покупки перед подтверждением."
+
+    receipt = client.get(url).json()
+    assert receipt["purchase_datetime"] is None
+    assert receipt["receipt_status"] == "needs_review"
+    assert receipt["confirmed_at"] is None
+
+
+def test_receipt_with_restored_date_is_counted_in_local_purchase_day(
+    review_receipt, client
+):
+    receipt_id, _, _ = review_receipt
+    url = f"/api/receipts/{receipt_id}"
+
+    def summary(day):
+        response = client.get(
+            "/api/analytics/summary",
+            params={"date_from": day, "date_to": day, "timezone": "Asia/Omsk"},
+        )
+        assert response.status_code == 200, response.text
+        report = response.json()
+        return report["purchase_count"], report["total_amount"]
+
+    assert client.patch(url, json={"purchase_datetime": None}).status_code == 200
+    assert client.post(f"{url}/confirm").status_code == 400
+
+    response = client.patch(
+        url, json={"purchase_datetime": "2026-10-01T00:15:00+06:00"}
+    )
+    assert response.status_code == 200, response.text
+    assert datetime.fromisoformat(response.json()["purchase_datetime"]) == datetime(
+        2026, 9, 30, 18, 15, tzinfo=UTC
+    )
+    assert summary("2026-10-01") == (0, "0.00")
+
+    response = client.post(f"{url}/confirm")
+    assert response.status_code == 200, response.text
+    assert response.json()["receipt_status"] == "confirmed"
+    assert summary("2026-10-01") == (1, "100.00")
+    assert summary("2026-09-30") == (0, "0.00")
