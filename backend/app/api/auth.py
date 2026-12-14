@@ -1,6 +1,8 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
+from redis.exceptions import RedisError
 from sqlalchemy.orm import Session
 
 from backend.app.api.dependencies.auth import get_current_user
@@ -26,6 +28,19 @@ from backend.app.services.login_rate_limit_service import (
 from backend.app.services.session_service import create_session, delete_session
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+def _set_session_cookie(response: Response, session_id: str) -> None:
+    response.set_cookie(
+        key="session_id",
+        value=session_id,
+        max_age=setting.session_ttl_seconds,
+        httponly=True,
+        secure=setting.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
 
 
 @router.post("/api/auth_login")
@@ -55,15 +70,7 @@ def auth_login(
 
     session_id = create_session(user.user_id, user.session_version)
 
-    response.set_cookie(
-        key="session_id",
-        value=session_id,
-        max_age=setting.session_ttl_seconds,
-        httponly=True,
-        secure=setting.cookie_secure,
-        samesite="lax",
-        path="/",
-    )
+    _set_session_cookie(response, session_id)
 
     return UserResponse.model_validate(user)
 
@@ -99,5 +106,14 @@ def change_password(
     user: Annotated[User, Depends(get_current_user)],
     db_session: Annotated[Session, Depends(get_db)],
 ) -> None:
-    AuthService(db_session).change_password(user, payload)
-    response.delete_cookie(key="session_id", path="/")
+    identity = AuthService(db_session).change_password(user, payload)
+    try:
+        session_id = create_session(identity.user_id, identity.version)
+    except RedisError:
+        logger.warning(
+            "Password changed but the replacement session could not be saved"
+        )
+        response.delete_cookie(key="session_id", path="/")
+        return
+
+    _set_session_cookie(response, session_id)
