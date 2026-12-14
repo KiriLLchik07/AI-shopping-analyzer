@@ -3,7 +3,7 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import null, select
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.api.dependencies.auth import get_current_user
@@ -48,7 +48,7 @@ def receipt_owner():
             user=user,
             image_object_key="reprocess/test.jpg",
             processing_status=ProcessingStatus.FAILED,
-            ocr_due_at=None,
+            ocr_due_at=null(),
         )
         session.add(receipt)
         session.flush()
@@ -220,6 +220,57 @@ def test_failed_replacement_rolls_back_deletion(receipt_owner, monkeypatch):
     assert failed["text"] == "Replacement"
     assert failed["revision"] == original["revision"]
     assert failed["saved_at"] is None
+
+
+def test_failed_receipt_can_be_completed_manually_without_ocr_retry(
+    receipt_owner, owner_client
+) -> None:
+    receipt_id, _ = receipt_owner
+    url = f"/api/receipts/{receipt_id}"
+    initial = owner_client.get(url).json()
+    assert initial["receipt_status"] == "draft"
+    assert initial["processing_status"] == "failed"
+    assert initial["items"] == []
+    assert initial["manual_ocr_attempts_remaining"] > 0
+
+    fields = {
+        "store_name": "Магазин",
+        "purchase_datetime": "2026-10-21T10:00:00Z",
+        "total_amount": "100.00",
+    }
+    update = owner_client.patch(url, json=fields)
+    assert update.status_code == 200
+    assert update.json()["receipt_status"] == "draft"
+
+    item = {
+        "raw_name": "Молоко",
+        "quantity": "1",
+        "unit_price": "100.00",
+        "total_price": "100.00",
+    }
+    added = owner_client.post(f"{url}/items", json=item)
+    assert added.status_code == 201
+
+    review = owner_client.post(f"{url}/review")
+    assert review.status_code == 200
+    assert review.json()["receipt_status"] == "needs_review"
+    assert review.json()["processing_status"] == "failed"
+
+    assert owner_client.post(f"{url}/confirm").status_code == 200
+    saved = owner_client.get(url).json()
+    assert saved["receipt_status"] == "confirmed"
+    assert saved["confirmed_at"] is not None
+    assert saved["processing_status"] == "failed"
+    assert {field: saved[field] for field in fields} == fields
+    assert saved["items"] == [added.json()]
+    assert saved["processing_version"] == initial["processing_version"]
+    assert (
+        saved["manual_ocr_attempts_remaining"]
+        == initial["manual_ocr_attempts_remaining"]
+    )
+    with SessionLocal() as session:
+        assert session.get(Receipt, receipt_id).ocr_due_at is None
+    assert receipt_queue.count == 0
 
 
 def test_three_manual_restarts_then_manual_confirmation(receipt_owner, owner_client):
