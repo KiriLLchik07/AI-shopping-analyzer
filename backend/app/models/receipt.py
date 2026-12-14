@@ -54,6 +54,9 @@ class Receipt(Base):
     image_object_key: Mapped[str] = mapped_column(String(256), nullable=False)
     raw_ocr_text: Mapped[str | None] = mapped_column(Text)
     ocr_confidence: Mapped[float | None] = mapped_column(Float)
+    ocr_fragments: Mapped[list[dict[str, str | float]] | None] = mapped_column(
+        JSON(none_as_null=True)
+    )
     orientation_report: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     parsing_report: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     manually_updated_fields: Mapped[list[str]] = mapped_column(

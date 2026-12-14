@@ -10,9 +10,11 @@ from backend.app.core.logging import (
 )
 from backend.app.db.session import SessionLocal
 from backend.app.models.enums import ProcessingStatus
+from backend.app.schemas.ocr import OcrResult
+from backend.app.schemas.processing import ReceiptProcessingInput
 from backend.app.schemas.processing_metrics import MetricOutcome, ProcessingStage
 from backend.app.services.processing_metrics_service import processing_metrics
-from backend.app.services.receipt_pipeline import get_receipt_pipeline
+from backend.app.services.receipt_pipeline import ReceiptPipeline, get_receipt_pipeline
 from backend.app.services.receipt_processing_service import (
     ReceiptProcessingService,
     SaveProcessingOutcome,
@@ -74,41 +76,15 @@ def _process_receipt(
         with processing_metrics.measure(ProcessingStage.SETUP):
             pipeline = get_receipt_pipeline()
 
-        logger.info("Receipt preprocessing started")
-        with processing_metrics.measure(ProcessingStage.PREPROCESSING):
-            preprocessed = pipeline.preprocess_with_metadata(source)
-
-        with processing_metrics.measure(
-            ProcessingStage.PERSIST_PREPROCESSING
-        ) as orientation:
-            advanced = service.advance_status(
-                receipt_id=parsed_receipt_id,
-                expected_status=ProcessingStatus.PREPROCESSING,
-                new_status=ProcessingStatus.OCR_PROCESSING,
-                processing_version=processing_version,
-                orientation_report=preprocessed.orientation_report,
+        ocr_result = source.ocr_result
+        if ocr_result is None:
+            ocr_result = _recognize_receipt(
+                source, pipeline, service, processing_version
             )
-            if not advanced:
-                orientation.outcome = MetricOutcome.STOPPED
-        if not advanced:
-            logger.info("Receipt job stopped before OCR: state changed")
-            return MetricOutcome.STOPPED
-
-        logger.info("Receipt OCR started")
-        with processing_metrics.measure(ProcessingStage.OCR):
-            ocr_result = pipeline.recognize_with_metadata(preprocessed.image)
-
-        with processing_metrics.measure(ProcessingStage.PERSIST_OCR) as persisted:
-            saved = service.save_ocr_result(
-                receipt_id=parsed_receipt_id,
-                result=ocr_result,
-                processing_version=processing_version,
-            )
-            if not saved:
-                persisted.outcome = MetricOutcome.STOPPED
-        if not saved:
-            logger.info("Receipt job stopped before parsing: state changed")
-            return MetricOutcome.STOPPED
+            if ocr_result is None:
+                return MetricOutcome.STOPPED
+        else:
+            logger.info("Receipt parsing resumed from saved OCR")
 
         logger.info("Receipt parsing started")
         with processing_metrics.measure(ProcessingStage.PARSING):
@@ -148,3 +124,47 @@ def _process_receipt(
         except Exception:
             logger.exception("Could not persist receipt processing error")
         raise
+
+
+def _recognize_receipt(
+    source: ReceiptProcessingInput,
+    pipeline: ReceiptPipeline,
+    service: ReceiptProcessingService,
+    processing_version: int,
+) -> OcrResult | None:
+    logger.info("Receipt preprocessing started")
+    with processing_metrics.measure(ProcessingStage.PREPROCESSING):
+        preprocessed = pipeline.preprocess_with_metadata(source)
+
+    with processing_metrics.measure(
+        ProcessingStage.PERSIST_PREPROCESSING
+    ) as orientation:
+        advanced = service.advance_status(
+            receipt_id=source.receipt_id,
+            expected_status=ProcessingStatus.PREPROCESSING,
+            new_status=ProcessingStatus.OCR_PROCESSING,
+            processing_version=processing_version,
+            orientation_report=preprocessed.orientation_report,
+        )
+        if not advanced:
+            orientation.outcome = MetricOutcome.STOPPED
+    if not advanced:
+        logger.info("Receipt job stopped before OCR: state changed")
+        return None
+
+    logger.info("Receipt OCR started")
+    with processing_metrics.measure(ProcessingStage.OCR):
+        ocr_result = pipeline.recognize_with_metadata(preprocessed.image)
+
+    with processing_metrics.measure(ProcessingStage.PERSIST_OCR) as persisted:
+        saved = service.save_ocr_result(
+            receipt_id=source.receipt_id,
+            result=ocr_result,
+            processing_version=processing_version,
+        )
+        if not saved:
+            persisted.outcome = MetricOutcome.STOPPED
+    if not saved:
+        logger.info("Receipt job stopped before parsing: state changed")
+        return None
+    return ocr_result

@@ -56,6 +56,7 @@ class ReceiptProcessingRepository:
         if clear_ocr_result:
             receipt.raw_ocr_text = None
             receipt.ocr_confidence = None
+            receipt.ocr_fragments = None
             receipt.parsing_report = None
         if clear_orientation_report:
             receipt.orientation_report = None
@@ -76,6 +77,7 @@ class ReceiptProcessingRepository:
         receipt.confirmed_at = None
         receipt.raw_ocr_text = None
         receipt.ocr_confidence = None
+        receipt.ocr_fragments = None
         receipt.orientation_report = None
         receipt.parsing_report = None
         receipt.processing_error_code = None
@@ -87,6 +89,9 @@ class ReceiptProcessingRepository:
     def store_ocr_result(self, receipt: Receipt, result: OcrResult) -> None:
         receipt.raw_ocr_text = result.raw_text
         receipt.ocr_confidence = result.confidence
+        receipt.ocr_fragments = [
+            fragment.model_dump(mode="json") for fragment in result.fragments
+        ]
         receipt.processing_status = ProcessingStatus.PARSING
         self.session.flush()
 
