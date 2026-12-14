@@ -6,6 +6,8 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -18,7 +20,8 @@ from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
 pytestmark = pytest.mark.integration
 
 
-def test_migration_returns_completed_receipt_without_date_to_review(monkeypatch):
+@pytest.fixture
+def migration_database(monkeypatch):
     schema = f"receipt_migration_{uuid4().hex}"
     migration_url = engine.url.update_query_dict({"options": f"-csearch_path={schema}"})
     migration_engine = create_engine(migration_url)
@@ -34,63 +37,90 @@ def test_migration_returns_completed_receipt_without_date_to_review(monkeypatch)
         connection.execute(CreateSchema(schema))
 
     try:
-        command.upgrade(config, "d83021467fc5")
-        user_id, receipt_id, item_id = uuid4(), uuid4(), uuid4()
-        image_key = "legacy/receipt.jpg"
-        with migration_engine.begin() as connection:
-            connection.execute(
-                text("""
-                    INSERT INTO users
-                        (user_id, user_name, user_surname, user_mail, user_password_hash)
-                    VALUES (:user_id, 'Test', 'Owner', 'legacy@example.com', 'test-hash')
-                """),
-                {"user_id": user_id},
-            )
-            connection.execute(
-                text("""
-                    INSERT INTO receipts
-                        (receipt_id, receipt_user_id, image_object_key, status,
-                         purchase_datetime, confirmed_at, total_amount)
-                    VALUES (:receipt_id, :user_id, :image_key, 'completed',
-                            NULL, :confirmed_at, 100.00)
-                """),
-                {
-                    "receipt_id": receipt_id,
-                    "user_id": user_id,
-                    "image_key": image_key,
-                    "confirmed_at": datetime(2026, 10, 4, tzinfo=UTC),
-                },
-            )
-            connection.execute(
-                text("""
-                    INSERT INTO receipt_items
-                        (receipt_item_id, receipt_id, raw_name, quantity,
-                         unit_price, total_price)
-                    VALUES (:item_id, :receipt_id, 'Молоко', 1, 100.00, 100.00)
-                """),
-                {"item_id": item_id, "receipt_id": receipt_id},
-            )
-
-        command.upgrade(config, "head")
-
-        with Session(migration_engine) as session:
-            receipt = session.get(Receipt, receipt_id)
-            assert receipt is not None
-            assert receipt.receipt_status == ReceiptReviewStatus.NEEDS_REVIEW
-            assert receipt.processing_status == ProcessingStatus.SUCCEEDED
-            assert receipt.purchase_datetime is None
-            assert receipt.confirmed_at is None
-            assert receipt.ocr_due_at is None
-            assert receipt.image_object_key == image_key
-            assert receipt.total_amount == Decimal("100.00")
-            assert receipt.ocr_fragments is None
-
-            item = session.get(ReceiptItem, item_id)
-            assert item is not None
-            assert item.receipt_id == receipt_id
-            assert item.raw_name == "Молоко"
-            assert item.total_price == Decimal("100.00")
+        yield config, migration_engine
     finally:
         migration_engine.dispose()
         with engine.begin() as connection:
             connection.execute(DropSchema(schema, cascade=True))
+
+
+def test_upgrade_empty_database_to_head(migration_database):
+    config, migration_engine = migration_database
+    command.upgrade(config, "head")
+    with migration_engine.connect() as connection:
+        assert MigrationContext.configure(connection).get_current_heads() == tuple(
+            ScriptDirectory.from_config(config).get_heads()
+        )
+        assert connection.scalar(text("SELECT count(*) FROM users")) == 0
+        assert connection.scalar(text("SELECT count(*) FROM receipts")) == 0
+        assert connection.scalar(text("SELECT count(*) FROM categories")) > 0
+
+
+@pytest.mark.parametrize("has_date", [False, True])
+def test_upgrade_from_v010_preserves_receipt_data(migration_database, has_date):
+    config, migration_engine = migration_database
+    purchase_datetime = datetime(2026, 10, 3, tzinfo=UTC) if has_date else None
+    confirmed_at = datetime(2026, 10, 4, tzinfo=UTC)
+    command.upgrade(config, "d83021467fc5")
+    user_id, receipt_id, item_id = uuid4(), uuid4(), uuid4()
+    image_key = "legacy/receipt.jpg"
+    with migration_engine.begin() as connection:
+        connection.execute(
+            text("""
+                INSERT INTO users
+                    (user_id, user_name, user_surname, user_mail, user_password_hash)
+                VALUES (:user_id, 'Test', 'Owner', 'legacy@example.com', 'test-hash')
+            """),
+            {"user_id": user_id},
+        )
+        connection.execute(
+            text("""
+                INSERT INTO receipts
+                    (receipt_id, receipt_user_id, image_object_key, status,
+                     purchase_datetime, confirmed_at, total_amount)
+                VALUES (:receipt_id, :user_id, :image_key, 'completed',
+                        :purchase_datetime, :confirmed_at, 100.00)
+            """),
+            {
+                "receipt_id": receipt_id,
+                "user_id": user_id,
+                "image_key": image_key,
+                "purchase_datetime": purchase_datetime,
+                "confirmed_at": confirmed_at,
+            },
+        )
+        connection.execute(
+            text("""
+                INSERT INTO receipt_items
+                    (receipt_item_id, receipt_id, raw_name, quantity,
+                     unit_price, total_price)
+                VALUES (:item_id, :receipt_id, 'Молоко', 1, 100.00, 100.00)
+            """),
+            {"item_id": item_id, "receipt_id": receipt_id},
+        )
+
+    command.upgrade(config, "head")
+
+    with Session(migration_engine) as session:
+        receipt = session.get(Receipt, receipt_id)
+        assert receipt is not None
+        assert receipt.receipt_status == (
+            ReceiptReviewStatus.CONFIRMED
+            if has_date
+            else ReceiptReviewStatus.NEEDS_REVIEW
+        )
+        assert receipt.processing_status == ProcessingStatus.SUCCEEDED
+        assert receipt.purchase_datetime == purchase_datetime
+        assert receipt.confirmed_at == (confirmed_at if has_date else None)
+        assert receipt.ocr_due_at is None
+        assert receipt.image_object_key == image_key
+        assert receipt.total_amount == Decimal("100.00")
+        assert receipt.ocr_fragments is None
+        assert receipt.user.user_id == user_id
+        assert receipt.user.session_version == 0
+
+        item = session.get(ReceiptItem, item_id)
+        assert item is not None
+        assert item.receipt_id == receipt_id
+        assert item.raw_name == "Молоко"
+        assert item.total_price == Decimal("100.00")
