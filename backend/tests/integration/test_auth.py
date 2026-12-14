@@ -3,6 +3,7 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -277,14 +278,16 @@ def test_change_password_rejects_current_password_as_new(
     assert client.get("/api/auth/me").status_code == 200
 
 
-def test_change_password_revokes_all_sessions(
+def test_change_password_rotates_current_session_and_revokes_others(
     client: TestClient,
     db_session: Session,
 ) -> None:
     assert register_user(client).status_code == 201
     assert login_user(client, USER_PAYLOAD["user_password"]).status_code == 200
+    previous_session = client.cookies["session_id"]
 
-    with TestClient(app) as second_client:
+    with TestClient(app) as second_client, TestClient(app) as previous_client:
+        previous_client.cookies.set("session_id", previous_session)
         assert (
             login_user(second_client, USER_PAYLOAD["user_password"]).status_code == 200
         )
@@ -302,12 +305,15 @@ def test_change_password_revokes_all_sessions(
 
         assert response.status_code == 204
         assert response.content == b""
-        assert "session_id" not in client.cookies
-        assert client.get("/api/auth/me").status_code == 401
+        assert client.cookies["session_id"] != previous_session
+        assert "HttpOnly" in response.headers["set-cookie"]
+        assert client.get("/api/auth/me").status_code == 200
+        assert previous_client.get("/api/auth/me").status_code == 401
         assert second_client.get("/api/auth/me").status_code == 401
 
-    assert list(redis_client.scan_iter("auth_session:*")) == []
-    assert list(redis_client.scan_iter("auth_user_sessions:*")) == []
+    assert len(list(redis_client.scan_iter("auth_session:*"))) == 1
+    (user_sessions_key,) = redis_client.scan_iter("auth_user_sessions:*")
+    assert redis_client.scard(user_sessions_key) == 1
 
     user = db_session.scalars(
         select(User).where(User.user_mail == USER_PAYLOAD["user_mail"])
@@ -318,6 +324,26 @@ def test_change_password_revokes_all_sessions(
     assert login_user(client, USER_PAYLOAD["user_password"]).status_code == 401
     assert login_user(client, NEW_PASSWORD).status_code == 200
     assert client.get("/api/auth/me").status_code == 200
+
+
+def test_password_stays_changed_if_replacement_session_cannot_be_created(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert register_user(client).status_code == 201
+    assert login_user(client, USER_PAYLOAD["user_password"]).status_code == 200
+
+    def fail_to_save_session(*args, **kwargs) -> str:
+        raise RedisError("Test failure while creating the replacement session")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("backend.app.api.auth.create_session", fail_to_save_session)
+        response = change_password(client, USER_PAYLOAD["user_password"], NEW_PASSWORD)
+
+    assert response.status_code == 204
+    assert "session_id" not in client.cookies
+    assert client.get("/api/auth/me").status_code == 401
+    assert login_user(client, USER_PAYLOAD["user_password"]).status_code == 401
+    assert login_user(client, NEW_PASSWORD).status_code == 200
 
 
 def test_session_issued_for_previous_password_version_is_rejected(
