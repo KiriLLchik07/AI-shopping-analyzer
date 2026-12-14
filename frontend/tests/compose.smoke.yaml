@@ -1,38 +1,53 @@
 services:
   postgres:
     container_name: ai-shopping-frontend-smoke-postgres
+    env_file: !reset []
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: ai_shopping_test
-    ports: !override ["127.0.0.1:55434:5432"]
+    ports: !reset []
+    volumes: !reset []
+    tmpfs: ["/var/lib/postgresql/data"]
   redis:
     container_name: ai-shopping-frontend-smoke-redis
-    ports: !override ["127.0.0.1:46381:6379"]
+    ports: !reset []
+    volumes: !reset []
+    tmpfs: ["/data"]
   minio:
     container_name: ai-shopping-frontend-smoke-minio
+    env_file: !reset []
     environment:
       MINIO_ROOT_USER: smoke-user
       MINIO_ROOT_PASSWORD: smoke-password-only
       MINIO_BUCKET: receipts
-    ports: !override ["127.0.0.1:19000:9000", "127.0.0.1:19001:9001"]
+    ports: !override ["127.0.0.1:19000:9000"]
+    volumes: !reset []
+    tmpfs: ["/data"]
   minio-init:
+    env_file: !reset []
     environment:
       MINIO_ROOT_USER: smoke-user
       MINIO_ROOT_PASSWORD: smoke-password-only
       MINIO_BUCKET: receipts
   backend:
+    env_file: !reset []
     environment: &smoke-environment
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/ai_shopping_test
       REDIS_URL: redis://redis:6379/0
       MINIO_URL: http://minio:9000
+      MINIO_REGION: us-east-1
       MINIO_PUBLIC_URL: http://127.0.0.1:19000
       MINIO_ROOT_USER: smoke-user
       MINIO_ROOT_PASSWORD: smoke-password-only
       MINIO_BUCKET: receipts
       COOKIE_SECURE: "false"
-    ports: !override ["127.0.0.1:8001:8000"]
+    ports: !reset []
+  receipt-dispatcher:
+    env_file: !reset []
+    environment: *smoke-environment
   worker:
+    env_file: !reset []
     environment:
       <<: *smoke-environment
       IMAGE_ORIENTATION_DEVICE: cpu
