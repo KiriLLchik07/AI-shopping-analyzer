@@ -149,9 +149,23 @@ def test_confirmation_requires_authentication(client):
 def test_manual_edit_requires_confirmation_again(review_receipt, client, mutation):
     receipt_id, item_id, _ = review_receipt
     url = f"/api/receipts/{receipt_id}"
+
+    def purchase_count():
+        response = client.get(
+            "/api/analytics/summary",
+            params={
+                "date_from": "2026-10-20",
+                "date_to": "2026-10-20",
+                "timezone": "UTC",
+            },
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["purchase_count"]
+
     initial = client.post(f"{url}/confirm")
     assert initial.status_code == 200
     initial_time = datetime.fromisoformat(initial.json()["confirmed_at"])
+    assert purchase_count() == 1
     if mutation == "receipt":
         response = client.patch(url, json={"store_name": "Другой магазин"})
     elif mutation == "update_item":
@@ -171,10 +185,15 @@ def test_manual_edit_requires_confirmation_again(review_receipt, client, mutatio
     else:
         response = client.delete(f"{url}/items/{item_id}")
     assert response.status_code in {200, 201, 204}
-    assert client.get(url).json()["receipt_status"] == "needs_review"
-    assert client.get(url).json()["confirmed_at"] is None
+    edited = client.get(url).json()
+    assert edited["receipt_status"] == "needs_review"
+    assert edited["confirmed_at"] is None
+    assert edited["processing_status"] == initial.json()["processing_status"]
+    assert purchase_count() == 0
     with SessionLocal() as session:
-        assert session.get(Receipt, receipt_id).confirmed_at is None
+        receipt = session.get(Receipt, receipt_id)
+        assert receipt.confirmed_at is None
+        assert receipt.items_revision == (0 if mutation == "receipt" else 1)
     if mutation == "delete_item":
         assert client.post(f"{url}/confirm").status_code == 400
         assert (
@@ -192,6 +211,7 @@ def test_manual_edit_requires_confirmation_again(review_receipt, client, mutatio
     confirmed = client.post(f"{url}/confirm").json()
     assert confirmed["receipt_status"] == "confirmed"
     assert datetime.fromisoformat(confirmed["confirmed_at"]) >= initial_time
+    assert purchase_count() == 1
 
 
 def test_invalid_edit_does_not_invalidate_confirmation(review_receipt, client):

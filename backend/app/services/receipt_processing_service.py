@@ -31,6 +31,10 @@ from backend.app.schemas.processing import (
 from backend.app.services.receipt_categorization_service import (
     ReceiptCategorizationService,
 )
+from backend.app.services.receipt_review import (
+    invalidate_confirmation,
+    mark_ready_for_review,
+)
 
 PROCESSING_TIMEOUT_SECONDS = 300
 RECOVERY_GRACE_SECONDS = 60
@@ -95,6 +99,7 @@ class ReceiptProcessingService:
                     "В чеке уже есть товары. Для их замены передайте replace_items=true."
                 )
 
+            invalidate_confirmation(receipt)
             repository.prepare_process(receipt=receipt, replace_items=replace_items)
             receipt.manual_ocr_runs += 1
             receipt.ocr_due_at = datetime.now(UTC)
@@ -279,6 +284,7 @@ class ReceiptProcessingService:
             ):
                 raise ReceiptProcessingConflictError()
 
+            mark_ready_for_review(receipt)
             repository.store_result(
                 receipt=receipt,
                 items=ReceiptCategorizationService(session).suggest_items(result.items),

@@ -3,23 +3,16 @@ from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.app.core.config import parsing_settings
 from backend.app.core.exceptions import (
     BusinessRuleError,
     CategoryNotFoundError,
-    ConflictError,
     ReceiptDeletionUnavailableError,
     ReceiptImageUnavailableError,
     ReceiptItemNotFoundError,
     ReceiptNotFoundError,
-)
-from backend.app.models.enums import (
-    ProcessingStatus,
-    ReceiptReviewStatus,
 )
 from backend.app.models.object_cleanup_task import ObjectCleanupTask
 from backend.app.models.receipt import Receipt, ReceiptItem
@@ -34,9 +27,14 @@ from backend.app.schemas.request import (
     ReceiptUpdateRequest,
 )
 from backend.app.services.object_cleanup_service import cleanup_one
-from backend.app.services.receipt_arithmetic import validate_receipt_arithmetic
 from backend.app.services.receipt_categorization_service import (
     ReceiptCategorizationService,
+)
+from backend.app.services.receipt_review import (
+    apply_metadata_edit,
+    begin_manual_review,
+    confirm,
+    record_item_edit,
 )
 from backend.app.storage.exception import ObjectStorageError
 from backend.app.storage.interface import ObjectStorage
@@ -111,7 +109,7 @@ class ReceiptService:
 
         update_data = payload.model_dump(exclude_unset=True)
 
-        receipt = self.repository.update_receipt(receipt, update_data)
+        apply_metadata_edit(receipt, update_data)
 
         self.db_session.commit()
         self.db_session.refresh(receipt)
@@ -120,52 +118,14 @@ class ReceiptService:
 
     def review_receipt_manually(self, receipt_id: UUID, user_id: UUID) -> Receipt:
         receipt = self.get_receipt_by_id(receipt_id, user_id, for_update=True)
-        if (
-            receipt.receipt_status == ReceiptReviewStatus.NEEDS_REVIEW
-            and receipt.processing_status == ProcessingStatus.FAILED
-        ):
-            return receipt
-        if (
-            receipt.receipt_status != ReceiptReviewStatus.DRAFT
-            or receipt.processing_status != ProcessingStatus.FAILED
-        ):
-            raise ConflictError("Ручная проверка доступна после сбоя обработки.")
-
-        receipt.receipt_status = ReceiptReviewStatus.NEEDS_REVIEW
-        self.db_session.commit()
-        self.db_session.refresh(receipt)
+        if begin_manual_review(receipt):
+            self.db_session.commit()
+            self.db_session.refresh(receipt)
         return receipt
 
     def confirm_receipt(self, receipt_id: UUID, user_id: UUID) -> Receipt:
         receipt = self.get_receipt_by_id(receipt_id, user_id, for_update=True)
-        if receipt.receipt_status not in {
-            ReceiptReviewStatus.NEEDS_REVIEW,
-            ReceiptReviewStatus.CONFIRMED,
-        }:
-            raise ConflictError("Only a receipt awaiting review can be confirmed")
-        if (
-            receipt.receipt_status == ReceiptReviewStatus.NEEDS_REVIEW
-            or receipt.confirmed_at is None
-        ):
-            if receipt.purchase_datetime is None:
-                raise BusinessRuleError("Укажите дату покупки перед подтверждением.")
-            try:
-                items = [
-                    ReceiptItemData.model_validate(item)
-                    for item in self.repository.get_receipt_items(receipt_id)
-                ]
-            except ValidationError as error:
-                raise BusinessRuleError(
-                    "Проверьте значения товарных позиций: числа должны быть "
-                    "конечными и неотрицательными, количество — положительным."
-                ) from error
-            validate_receipt_arithmetic(
-                items, receipt.total_amount, tolerance=parsing_settings.total_tolerance
-            )
-            self.repository.confirm_receipt(
-                receipt, confirmed_at=datetime.now(timezone.utc)
-            )
-
+        confirm(receipt, lambda: self.repository.get_receipt_items(receipt_id))
         self.db_session.commit()
         self.db_session.refresh(receipt)
         return receipt
@@ -238,7 +198,7 @@ class ReceiptService:
             receipt_id=receipt.receipt_id, item_data=item_data
         )
 
-        self.repository.increment_items_revision(receipt_id)
+        record_item_edit(receipt)
         self.db_session.commit()
         self.db_session.refresh(receipt_item)
 
@@ -249,7 +209,7 @@ class ReceiptService:
         receipt_id: UUID,
         receipt_item_id: UUID,
         user_id: UUID,
-    ) -> ReceiptItem:
+    ) -> tuple[Receipt, ReceiptItem]:
 
         receipt = self.get_receipt_by_id(
             receipt_id=receipt_id, user_id=user_id, for_update=True
@@ -263,7 +223,7 @@ class ReceiptService:
         if receipt_item is None:
             raise ReceiptItemNotFoundError
 
-        return receipt_item
+        return receipt, receipt_item
 
     def update_receipt_item(
         self,
@@ -272,7 +232,7 @@ class ReceiptService:
         receipt_item_id: UUID,
         user_id: UUID,
     ) -> ReceiptItem:
-        receipt_item = self._get_receipt_item(
+        receipt, receipt_item = self._get_receipt_item(
             receipt_id=receipt_id,
             receipt_item_id=receipt_item_id,
             user_id=user_id,
@@ -335,7 +295,7 @@ class ReceiptService:
             update_data=update_data,
         )
 
-        self.repository.increment_items_revision(receipt_id)
+        record_item_edit(receipt)
         self.db_session.commit()
         self.db_session.refresh(receipt_item)
 
@@ -347,14 +307,14 @@ class ReceiptService:
         receipt_item_id: UUID,
         user_id: UUID,
     ) -> None:
-        receipt_item = self._get_receipt_item(
+        receipt, receipt_item = self._get_receipt_item(
             receipt_id=receipt_id,
             receipt_item_id=receipt_item_id,
             user_id=user_id,
         )
 
         self.repository.delete_receipt_item(receipt_item)
-        self.repository.increment_items_revision(receipt_id)
+        record_item_edit(receipt)
         self.db_session.commit()
 
     def _validate_category(self, category_id: UUID | None) -> None:
