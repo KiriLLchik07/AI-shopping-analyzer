@@ -84,6 +84,9 @@ class Api:
         self.processing = 0
         self.calls = []
         self.reports = []
+        self.report_job = None
+        self.pending_report = None
+        self.hold_report = False
         self.period = {
             "date_from": "2026-10-01",
             "date_to": "2026-10-31",
@@ -356,12 +359,19 @@ class Api:
             )
         elif path == "/api/llm/reports/monthly":
             if self.fail_report:
-                reply(
-                    {
-                        "detail": "Модель временно недоступна. Попробуйте позже.",
-                        "code": "llm_unavailable",
-                    },
-                    503,
+                self.report_job = {
+                    "job_id": "job-failed",
+                    "month": body["month"],
+                    "status": "queued",
+                    "report_id": None,
+                    "error_code": None,
+                    "error_message": None,
+                }
+                reply(self.report_job, 202)
+                self.report_job.update(
+                    status="failed",
+                    error_code="llm_unavailable",
+                    error_message="Модель временно недоступна. Попробуйте позже.",
                 )
             else:
                 report = {
@@ -400,8 +410,24 @@ class Api:
                         ],
                     },
                 }
-                self.reports.append(report)
-                reply(report, 201)
+                self.pending_report = report
+                self.report_job = {
+                    "job_id": "job-one",
+                    "month": body["month"],
+                    "status": "queued",
+                    "report_id": None,
+                    "error_code": None,
+                    "error_message": None,
+                }
+                reply(self.report_job, 202)
+        elif path == "/api/llm/reports/monthly/status":
+            if self.pending_report and not self.hold_report:
+                self.reports.append(self.pending_report)
+                self.report_job.update(
+                    status="succeeded", report_id=self.pending_report["report_id"]
+                )
+                self.pending_report = None
+            reply(self.report_job)
         elif path == "/api/llm/reports":
             reply(
                 {
@@ -667,7 +693,16 @@ def run(base_url):
                 "Модель временно недоступна"
             )
             api.fail_report = False
+            api.hold_report = True
             page.get_by_role("button", name="Создать отчёт", exact=True).click()
+            expect(page.get_by_text("Отчёт ждёт в очереди.")).to_be_visible()
+            page.reload()
+            expect(page.get_by_text("Отчёт ждёт в очереди.")).to_be_visible()
+            expect(
+                page.get_by_role("button", name="Создать отчёт", exact=True)
+            ).to_be_disabled()
+            api.hold_report = False
+            page.get_by_role("link", name="Открыть отчёт", exact=True).click()
             expect(
                 page.get_by_role("heading", name="На что обратить внимание")
             ).to_be_visible()
@@ -843,11 +878,7 @@ def run(base_url):
         page = context.new_page()
         page.goto(base_url + "/reports")
         page.get_by_role("button", name="Создать отчёт", exact=True).click()
-        expect(
-            page.get_by_role("status")
-            .filter(has_text="Модель анализирует расходы")
-            .first
-        ).to_be_visible()
+        expect(page.get_by_label("Месяц")).to_be_disabled()
         page.get_by_role("link", name="Чеки", exact=True).click()
         page.get_by_role("button", name="Выйти", exact=True).click()
         expect(page.get_by_role("heading", name="С возвращением")).to_be_visible()
@@ -864,7 +895,7 @@ def run(base_url):
             predicate=lambda request: request.url.endswith("/api/llm/reports/monthly"),
         ):
             pending_reports[0].fulfill(
-                status=201,
+                status=202,
                 content_type="application/json",
                 headers={
                     "Access-Control-Allow-Origin": base_url,
@@ -872,13 +903,22 @@ def run(base_url):
                 },
                 body=json.dumps(
                     {
+                        "job_id": "late-job",
+                        "month": "2026-10-01",
+                        "status": "succeeded",
                         "report_id": "report-late",
-                        "report_data": {"summary": "PRIVATE PREVIOUS ACCOUNT"},
+                        "error_code": None,
+                        "error_message": "PRIVATE PREVIOUS ACCOUNT",
                     }
                 ),
             )
         page.evaluate("() => Promise.resolve()")
         expect(page).to_have_url(base_url + "/receipts")
+        page.get_by_role("link", name="Отчёты", exact=True).click()
+        expect(
+            page.get_by_role("heading", name="Первый отчёт ещё впереди")
+        ).to_be_visible()
+        expect(page.locator("body")).not_to_contain_text("PRIVATE PREVIOUS ACCOUNT")
         page.goto(base_url + "/reports/report-late")
         expect(page.get_by_role("alert")).to_contain_text("Отчёт не найден")
         expect(page.locator("body")).not_to_contain_text("PRIVATE PREVIOUS ACCOUNT")

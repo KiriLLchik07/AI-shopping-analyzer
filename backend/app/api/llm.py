@@ -5,17 +5,18 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from backend.app.api.dependencies.auth import get_current_user_id
 from backend.app.api.dependencies.llm import (
+    get_llm_report_queue,
     get_llm_report_read_service,
-    get_llm_report_service,
 )
 from backend.app.schemas.llm_report import (
+    LlmReportJobResponse,
     LlmReportListParams,
     LlmReportListResponse,
     LlmReportResponse,
     MonthlyReportParams,
 )
+from backend.app.services.llm_report_queue import LlmReportQueue
 from backend.app.services.llm_report_read_service import LlmReportReadService
-from backend.app.services.llm_report_service import LlmReportService
 
 router = APIRouter(prefix="/api/llm/reports", tags=["llm"])
 
@@ -32,16 +33,28 @@ def list_reports(
 
 
 @router.post(
-    "/monthly", response_model=LlmReportResponse, status_code=status.HTTP_201_CREATED
+    "/monthly",
+    response_model=LlmReportJobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 def create_monthly_report(
     params: MonthlyReportParams,
     user_id: Annotated[UUID, Depends(get_current_user_id)],
-    service: Annotated[LlmReportService, Depends(get_llm_report_service)],
+    queue: Annotated[LlmReportQueue, Depends(get_llm_report_queue)],
     response: Response,
-) -> LlmReportResponse:
+) -> LlmReportJobResponse:
     response.headers["Cache-Control"] = "no-store"
-    return service.create_monthly(user_id, params)
+    return queue.submit(user_id, params)
+
+
+@router.get("/monthly/status", response_model=LlmReportJobResponse | None)
+def monthly_report_status(
+    user_id: Annotated[UUID, Depends(get_current_user_id)],
+    queue: Annotated[LlmReportQueue, Depends(get_llm_report_queue)],
+    response: Response,
+) -> LlmReportJobResponse | None:
+    response.headers["Cache-Control"] = "no-store"
+    return queue.latest(user_id)
 
 
 @router.get("/{report_id}", response_model=LlmReportResponse)
