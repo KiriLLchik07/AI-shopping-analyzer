@@ -1,4 +1,6 @@
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from uuid import UUID
 
 import pytest
@@ -8,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import setting
-from backend.app.core.security import verify_password
+from backend.app.core.security import hash_password, verify_password
 from backend.app.main import app
 from backend.app.models.user import User
 from backend.app.services.session_service import create_session, redis_client
@@ -24,6 +26,7 @@ USER_PAYLOAD = {
 }
 
 NEW_PASSWORD = "new-strong-test-password"
+MAX_LENGTH_EMAIL = f"{'a' * 64}@{'b' * 63}.{'c' * 63}.{'d' * 57}.com"
 
 
 def register_user(client: TestClient):
@@ -397,3 +400,66 @@ def test_duplicate_email_is_rejected(client: TestClient) -> None:
     response = register_user(client)
 
     assert response.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("user_name", "Я" * 51),
+        ("user_surname", "Я" * 101),
+        ("user_mail", MAX_LENGTH_EMAIL.replace(".com", ".info")),
+    ],
+)
+def test_registration_rejects_overlong_fields(
+    client: TestClient, field: str, value: str
+) -> None:
+    response = client.post("/api/register_user", json=USER_PAYLOAD | {field: value})
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["loc"] == ["body", field]
+    assert error["type"] == "string_too_long"
+
+
+def test_registration_accepts_field_limits(client: TestClient) -> None:
+    payload = USER_PAYLOAD | {
+        "user_name": "Я" * 50,
+        "user_surname": "Я" * 100,
+        "user_mail": f" {MAX_LENGTH_EMAIL.upper()} ",
+    }
+
+    response = client.post("/api/register_user", json=payload)
+
+    assert response.status_code == 201
+    assert response.json()["user_name"] == payload["user_name"]
+    assert response.json()["user_surname"] == payload["user_surname"]
+    assert response.json()["user_mail"] == MAX_LENGTH_EMAIL
+
+
+def test_concurrent_registration_rejects_duplicate_email(
+    monkeypatch: pytest.MonkeyPatch, db_session: Session
+) -> None:
+    both_checked_email = Barrier(2)
+
+    def synchronized_hash(password: str) -> str:
+        both_checked_email.wait(timeout=10)
+        return hash_password(password)
+
+    def register(email: str) -> int:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/register_user", json=USER_PAYLOAD | {"user_mail": email}
+            )
+        return response.status_code
+
+    monkeypatch.setattr(
+        "backend.app.services.auth_service.hash_password", synchronized_hash
+    )
+    email = USER_PAYLOAD["user_mail"]
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        statuses = list(executor.map(register, [email, email.upper()]))
+
+    assert sorted(statuses) == [201, 409]
+    assert (
+        len(db_session.scalars(select(User).where(User.user_mail == email)).all()) == 1
+    )
