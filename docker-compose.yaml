@@ -135,6 +135,24 @@ services:
     stop_signal: SIGTERM
     stop_grace_period: 6m
 
+  llm-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: api
+    command: ["python", "-m", "backend.app.workers.llm_report_worker"]
+    env_file:
+      - ./backend/.env.docker
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434}
+    depends_on:
+      backend:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 20m
+
 volumes:
   postgres_data:
   redis_data:
