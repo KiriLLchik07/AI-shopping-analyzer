@@ -56,6 +56,15 @@ class MonthlyReportParams(ReportDto):
         return AnalyticsPeriodParams.validate_timezone(value)
 
 
+class LlmReportJobResponse(ReportDto):
+    job_id: UUID
+    month: date
+    status: Literal["queued", "running", "succeeded", "failed"]
+    report_id: UUID | None
+    error_code: str | None
+    error_message: str | None
+
+
 class MonthlyTotals(ReportDto):
     date_from: date
     date_to: date

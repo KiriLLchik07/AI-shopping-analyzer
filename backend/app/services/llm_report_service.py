@@ -15,6 +15,7 @@ from backend.app.llm.exceptions import LlmConfigurationError
 from backend.app.llm.interface import LlmProvider
 from backend.app.llm.prompts.monthly_v1 import PROMPT_VERSION
 from backend.app.llm.report_generator import MonthlyReportGenerator
+from backend.app.models import LlmReportJob
 from backend.app.repositories.llm_report_repository import LlmReportRepository
 from backend.app.schemas.llm_report import (
     LlmProviderInfo,
@@ -38,7 +39,7 @@ class LlmReportService:
         self.data_service = LlmReportDataService(session_factory, settings)
 
     def create_monthly(
-        self, user_id: UUID, params: MonthlyReportParams
+        self, user_id: UUID, params: MonthlyReportParams, *, job_id: UUID
     ) -> LlmReportResponse:
         try:
             provider_info = LlmProviderInfo(
@@ -60,6 +61,11 @@ class LlmReportService:
                 report = repository.create(
                     user_id, data, result, provider_info, PROMPT_VERSION
                 )
+                job = session.get(LlmReportJob, job_id, with_for_update=True)
+                if job is None or job.status != "running" or job.user_id != user_id:
+                    raise LlmReportStorageUnavailableError()
+                job.report_id = report.report_id
+                job.status = "succeeded"
                 response = LlmReportResponse.model_validate(report)
         except SQLAlchemyError:
             logger.warning("Monthly LLM report database operation failed")
