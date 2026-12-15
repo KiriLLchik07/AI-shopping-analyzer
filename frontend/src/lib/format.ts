@@ -1,6 +1,6 @@
 import type { ProcessingStatus, ReceiptReviewStatus } from '../api/types'
 
-export const TIMEZONE = 'Asia/Omsk'
+export const browserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 export const receiptStatusLabels: Record<ReceiptReviewStatus, string> = {
   draft: 'Черновик',
   needs_review: 'Нужна проверка',
@@ -29,7 +29,7 @@ export const money = (value: string | number | null | undefined) =>
 export const dateTime = (value: string | null) =>
   value
     ? new Intl.DateTimeFormat('ru-RU', {
-        timeZone: TIMEZONE,
+        timeZone: browserTimezone(),
         dateStyle: 'medium',
         timeStyle: 'short',
       }).format(new Date(value))
@@ -40,7 +40,7 @@ export const shortDate = (value: string) =>
   )
 export function monthNow() {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIMEZONE,
+    timeZone: browserTimezone(),
     year: 'numeric',
     month: '2-digit',
   }).formatToParts(new Date())
@@ -49,7 +49,7 @@ export function monthNow() {
 export function localDateTime(value: string | null) {
   if (!value) return ''
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIMEZONE,
+    timeZone: browserTimezone(),
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -60,8 +60,14 @@ export function localDateTime(value: string | null) {
   const get = (type: string) => parts.find((p) => p.type === type)!.value
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`
 }
-export const omskToIso = (value: string) =>
-  value ? new Date(`${value}+06:00`).toISOString() : null
+export function localDateTimeToIso(value: string) {
+  if (!value) return null
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime()) || localDateTime(date.toISOString()) !== value) {
+    throw new Error('Укажите существующие дату и время по местному часовому поясу.')
+  }
+  return date.toISOString()
+}
 
 export function decimal(value: string, places = 2, positive = false): string {
   const normalized = value.trim().replace(',', '.')

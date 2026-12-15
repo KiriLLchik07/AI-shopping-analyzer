@@ -5,7 +5,7 @@ import { PlusIcon, ArrowUpRightIcon, ReceiptIcon, MagnifyingGlassIcon } from '@p
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../api/client'
 import type { Page, Receipt } from '../api/types'
-import { dateTime, isProcessing, money, receiptStatusLabels } from '../lib/format'
+import { browserTimezone, dateTime, isProcessing, money, receiptStatusLabels } from '../lib/format'
 import { Empty, ErrorNotice, Loading } from '../components/Feedback'
 import { StatusBadge } from '../components/StatusBadge'
 import { Pagination } from '../components/Pagination'
@@ -15,11 +15,18 @@ export function ReceiptsPage() {
   const page = Math.max(1, Number(params.get('page')) || 1)
   const status = params.get('status') ?? ''
   const store = params.get('store') ?? ''
+  const day = params.get('date') ?? ''
+  const hasFilters = Boolean(store || status || day)
   const [search, setSearch] = useState(store)
   useEffect(() => setSearch(store), [store])
   const query = new URLSearchParams({ page: String(page), page_size: '15' })
   if (status in receiptStatusLabels) query.set('receipt_status', status)
   if (store) query.set('store_name', store)
+  if (day) {
+    query.set('date_from', day)
+    query.set('date_to', day)
+    query.set('timezone', browserTimezone())
+  }
   const receipts = useQuery({
     queryKey: ['receipts', query.toString()],
     queryFn: ({ signal }) => apiRequest<Page<Receipt>>(`/api/receipts?${query}`, { signal }),
@@ -69,6 +76,10 @@ export function ReceiptsPage() {
             </Button>
           </form>
           <label className="inline-label">
+            Дата покупки
+            <input type="date" value={day} onChange={(e) => filter('date', e.target.value)} />
+          </label>
+          <label className="inline-label">
             Статус
             <select
               aria-label="Статус"
@@ -96,14 +107,14 @@ export function ReceiptsPage() {
             </div>
             {receipts.data.items.length === 0 ? (
               <Empty
-                title={store || status ? 'Чеки не найдены' : 'Здесь будут ваши покупки'}
+                title={hasFilters ? 'Чеки не найдены' : 'Здесь будут ваши покупки'}
                 description={
-                  store || status
+                  hasFilters
                     ? 'Попробуйте изменить фильтры.'
                     : 'Добавьте фотографию чека. После распознавания проверьте товары и подтвердите результат.'
                 }
                 action={
-                  store || status ? (
+                  hasFilters ? (
                     <Button
                       variant="soft"
                       onClick={() => {

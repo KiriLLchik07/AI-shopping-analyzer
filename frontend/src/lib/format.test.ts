@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { cents, decimal, lineTotal, localDateTime, omskToIso } from './format'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  browserTimezone,
+  cents,
+  decimal,
+  lineTotal,
+  localDateTime,
+  localDateTimeToIso,
+} from './format'
 
 describe('receipt arithmetic', () => {
   it('accepts commas and preserves decimal strings', () => {
@@ -22,9 +29,22 @@ describe('receipt arithmetic', () => {
     expect(lineTotal('3', '0.10')).toBe('0.30')
   })
 })
-describe('Omsk receipt dates', () => {
-  it('shows local Omsk time and converts it back to UTC', () => {
-    expect(localDateTime('2026-10-21T09:45:00Z')).toBe('2026-10-21T15:45')
-    expect(omskToIso('2026-10-21T15:45')).toBe('2026-10-21T09:45:00.000Z')
+describe('local receipt dates', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    ['Asia/Omsk', '2026-10-01T00:15'],
+    ['Europe/Berlin', '2026-09-30T20:15'],
+    ['America/New_York', '2026-09-30T14:15'],
+  ])('uses %s across a date boundary and converts back to UTC', (zone, local) => {
+    vi.stubEnv('TZ', zone)
+    expect(browserTimezone()).toBe(zone)
+    expect(localDateTime('2026-09-30T18:15:00Z')).toBe(local)
+    expect(localDateTimeToIso(local)).toBe('2026-09-30T18:15:00.000Z')
+  })
+
+  it('rejects a local time that is skipped when clocks move forward', () => {
+    vi.stubEnv('TZ', 'Europe/Berlin')
+    expect(() => localDateTimeToIso('2026-03-29T02:30')).toThrow()
   })
 })
