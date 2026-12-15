@@ -774,6 +774,67 @@ svg {
   gap: 18px;
   flex-wrap: wrap;
 }
+.receipt-header-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.receipt-warnings {
+  margin-bottom: 16px;
+}
+
+.receipt-warnings ul {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+}
+
+.request-id {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.receipt-toast-region {
+  position: fixed;
+  inset-block-start: max(16px, env(safe-area-inset-top));
+  inset-inline: 16px;
+  display: flex;
+  justify-content: flex-end;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.receipt-confirmation-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--jade-7);
+  border-radius: 12px;
+  color: var(--jade-12);
+  background: var(--jade-3);
+  box-shadow: var(--shadow-4);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .receipt-confirmation-toast {
+    animation: receipt-toast-in 180ms ease-out both;
+  }
+}
+
+@keyframes receipt-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .receipt-head-total {
   font-size: 28px;
   font-weight: 650;
