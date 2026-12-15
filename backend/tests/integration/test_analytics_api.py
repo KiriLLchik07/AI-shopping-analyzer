@@ -317,11 +317,32 @@ def test_analytics_executes_one_aggregate_query(analytics_data, client, path):
     assert "COUNT(" in statements[0].upper()
 
 
-def test_selected_timezone_changes_day_membership(analytics_data, client):
-    day = {"date_from": "2026-10-01", "date_to": "2026-10-01"}
-    assert get(client, "summary", **day)["total_amount"] == "100.00"
+@pytest.mark.parametrize(
+    "timezone, day, count, amount",
+    [
+        ("Asia/Omsk", "2026-09-30", 1, "777.00"),
+        ("Asia/Omsk", "2026-10-01", 1, "100.00"),
+        ("UTC", "2026-09-30", 2, "877.00"),
+        ("UTC", "2026-10-01", 0, "0.00"),
+    ],
+)
+def test_list_and_analytics_agree_on_purchase_day(
+    analytics_data, client, timezone, day, count, amount
+):
+    period = {"date_from": day, "date_to": day, "timezone": timezone}
+    summary = get(client, "summary", **period)
+    assert summary["total_amount"] == amount
+    response = client.get(
+        "/api/receipts", params=period | {"receipt_status": "confirmed"}
+    )
+    assert response.status_code == 200
+    assert response.json()["total"] == summary["purchase_count"] == count
+
+
+def test_receipt_list_rejects_unknown_timezone(analytics_data, client):
     assert (
-        get(client, "summary", **(day | {"timezone": "UTC"}))["total_amount"] == "0.00"
+        client.get("/api/receipts", params={"timezone": "Invalid/Zone"}).status_code
+        == 422
     )
 
 
