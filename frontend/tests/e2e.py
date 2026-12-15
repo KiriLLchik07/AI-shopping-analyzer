@@ -77,6 +77,8 @@ class Api:
         self.empty = False
         self.fail_session = False
         self.fail_report = False
+        self.fail_confirm = False
+        self.analytics_from_receipt = False
         self.dispatch_paused = False
         self.expired = False
         self.processing = 0
@@ -99,6 +101,7 @@ class Api:
             "Access-Control-Allow-Credentials": "true",
             "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
             "Access-Control-Allow-Headers": "content-type",
+            "Access-Control-Expose-Headers": "X-Correlation-ID",
         }
 
         def reply(data=None, status=200, extra=None):
@@ -190,6 +193,13 @@ class Api:
                 }
             )
         elif path == "/api/receipts/receipt-one/confirm":
+            if self.fail_confirm:
+                reply(
+                    {"detail": "Проверьте итог чека."},
+                    409,
+                    {"X-Correlation-ID": "test-confirm"},
+                )
+                return
             self.receipt.update(
                 receipt_status="confirmed", confirmed_at="2026-10-21T10:30:00Z"
             )
@@ -237,6 +247,10 @@ class Api:
             if self.receipt["receipt_status"] == "confirmed":
                 self.receipt.update(receipt_status="needs_review", confirmed_at=None)
         elif path == "/api/receipts/receipt-one":
+            if method == "DELETE":
+                self.empty = True
+                reply(status=204)
+                return
             if method == "PATCH":
                 assert isinstance(body.get("total_amount", "0"), str)
                 self.receipt.update(body)
@@ -253,8 +267,14 @@ class Api:
                     self.receipt["receipt_status"] = "needs_review"
             reply(self.receipt)
         elif path == "/api/analytics/summary":
+            total, count = "8274.60", 12
+            if self.analytics_from_receipt:
+                confirmed = self.receipt["receipt_status"] == "confirmed"
+                total, count = (
+                    (self.receipt["total_amount"], 1) if confirmed else ("0", 0)
+                )
             reply(
-                {"total_amount": "8274.60", "purchase_count": 12, "period": self.period}
+                {"total_amount": total, "purchase_count": count, "period": self.period}
             )
         elif path == "/api/analytics/categories":
             reply(
@@ -447,6 +467,69 @@ def check_registration(browser, base_url):
     assert registration["user_mail"] == max_email
     assert len(registration["user_name"]) == 50
     assert len(registration["user_surname"]) == 100
+    context.close()
+
+
+def check_receipt_review(browser, base_url):
+    context = browser.new_context()
+    api = Api(signed_in=True)
+    api.receipt.update(
+        parsing_report={"warnings": ["Проверьте итог распознавания."]},
+        orientation_report={
+            "needs_review": True,
+            "review_reason": "low_confidence",
+        },
+    )
+    api.fail_confirm = True
+    context.route(re.compile(r"^https?://[^/]+/api/"), api.handle)
+    page = context.new_page()
+    receipt_url = base_url + "/receipts/receipt-one"
+    page.goto(receipt_url)
+
+    expect(page.get_by_text("Покупка:", exact=False).first).to_be_visible()
+    expect(page.get_by_text("Загрузка:", exact=False).first).to_be_visible()
+    expect(page.get_by_text("Проверьте итог распознавания.")).to_be_visible()
+    expect(
+        page.get_by_text("Не удалось надёжно определить ориентацию фото.", exact=False)
+    ).to_be_visible()
+
+    name = page.get_by_label("Название товара МОЛОКО")
+    name.fill("Несохранённое название")
+    expect(
+        page.get_by_text("Есть несохранённые изменения.", exact=False)
+    ).to_be_visible()
+    assert page.evaluate(
+        "!dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+    )
+    page.get_by_role("link", name="К чекам").click()
+    warning = page.get_by_role("alertdialog", name="Уйти без сохранения?")
+    warning.get_by_role("button", name="Остаться").click()
+    expect(page).to_have_url(receipt_url)
+    expect(name).to_have_value("Несохранённое название")
+    page.get_by_role("link", name="К чекам").click()
+    warning.get_by_role("button", name="Уйти без сохранения").click()
+    expect(page).to_have_url(base_url + "/receipts")
+
+    page.goto(receipt_url)
+    expect(name).to_have_value("Молоко")
+    confirm = page.get_by_role("button", name="Подтвердить чек", exact=True)
+    toast = page.locator(".receipt-confirmation-toast")
+    confirm.click()
+    expect(page.get_by_role("alert")).to_contain_text("Код запроса: test-confirm")
+    expect(toast).to_have_count(0)
+    api.fail_confirm = False
+    confirm.click()
+    expect(toast).to_have_text("Чек подтверждён")
+    expect(toast).to_have_count(0, timeout=6000)
+
+    page.get_by_role("button", name="Удалить чек", exact=True).click()
+    delete_dialog = page.get_by_role("alertdialog", name="Удалить чек?")
+    delete_dialog.get_by_role("button", name="Отмена").click()
+    assert not any(method == "DELETE" for method, *_ in api.calls)
+    page.get_by_role("button", name="Удалить чек", exact=True).click()
+    delete_dialog.get_by_role("button", name="Удалить чек").click()
+    expect(page).to_have_url(base_url + "/receipts")
+    assert api.empty
     context.close()
 
 
@@ -686,6 +769,7 @@ def run(base_url):
 
         context = browser.new_context(viewport={"width": 1440, "height": 960})
         api = Api(signed_in=True)
+        api.analytics_from_receipt = True
         context.route(re.compile(r"^https?://[^/]+/api/"), api.handle)
         context.route(
             "**/test/receipt.jpg",
@@ -735,6 +819,12 @@ def run(base_url):
         expect(
             page.get_by_role("button", name="Чек подтверждён", exact=True)
         ).to_be_visible()
+        expect(page.locator(".receipt-confirmation-toast")).to_have_text(
+            "Чек подтверждён"
+        )
+        page.get_by_role("link", name="Аналитика", exact=True).click()
+        purchases = page.get_by_text("Покупок", exact=True).first.locator("..")
+        expect(purchases.locator("strong")).to_have_text("1")
         api.expired = True
         page.get_by_role("link", name="Отчёты", exact=True).click()
         expect(page.get_by_role("heading", name="С возвращением")).to_be_visible()
@@ -794,8 +884,10 @@ def run(base_url):
         expect(page.locator("body")).not_to_contain_text("PRIVATE PREVIOUS ACCOUNT")
         context.close()
         print("PASS late response isolation between accounts", flush=True)
+        check_receipt_review(browser, base_url)
+        print("PASS receipt review feedback, navigation guard and deletion", flush=True)
         browser.close()
-        print(f"{checks + 3} browser scenarios passed", flush=True)
+        print(f"{checks + 4} browser scenarios passed", flush=True)
 
 
 if __name__ == "__main__":

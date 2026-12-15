@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertDialog, Button, Callout } from '@radix-ui/themes'
 import { ArrowLeftIcon, CheckCircleIcon, ArrowClockwiseIcon } from '@phosphor-icons/react'
@@ -24,6 +24,9 @@ export function ReceiptPage() {
 }
 function ReceiptContent({ id }: { id: string }) {
   const client = useQueryClient()
+  const navigate = useNavigate()
+  const deleted = useRef(false)
+  const [confirmationNotice, setConfirmationNotice] = useState<number | null>(null)
   const [dirty, setDirty] = useState<Set<string>>(new Set())
   const onDirty = useCallback(
     (key: string, changed: boolean) =>
@@ -35,6 +38,25 @@ function ReceiptContent({ id }: { id: string }) {
       }),
     [],
   )
+  const hasUnsavedChanges = dirty.size > 0
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      !deleted.current && hasUnsavedChanges && currentLocation.pathname !== nextLocation.pathname,
+  )
+  useEffect(() => {
+    if (!hasUnsavedChanges) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [hasUnsavedChanges])
+  useEffect(() => {
+    if (confirmationNotice == null) return
+    const timer = window.setTimeout(() => setConfirmationNotice(null), 4200)
+    return () => window.clearTimeout(timer)
+  }, [confirmationNotice])
   const receipt = useQuery({
     queryKey: ['receipt', id],
     queryFn: ({ signal }) => apiRequest<ReceiptDetail>(`/api/receipts/${id}`, { signal }),
@@ -49,7 +71,17 @@ function ReceiptContent({ id }: { id: string }) {
   }, [client, id])
   const confirm = useMutation({
     mutationFn: () => apiJson(`/api/receipts/${id}/confirm`, 'POST'),
-    onSuccess: refresh,
+    onSuccess: () => {
+      setConfirmationNotice(Date.now())
+      return refresh()
+    },
+  })
+  const removeReceipt = useMutation({
+    mutationFn: () => apiRequest<void>(`/api/receipts/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['receipts'] })
+      void client.invalidateQueries({ queryKey: ['analytics'] })
+    },
   })
   const reviewManually = useMutation({
     mutationFn: () => apiJson(`/api/receipts/${id}/review`, 'POST'),
@@ -72,7 +104,16 @@ function ReceiptContent({ id }: { id: string }) {
   const failedDraft = data.receipt_status === 'draft' && data.processing_status === 'failed'
   const confirmed = data.receipt_status === 'confirmed'
   const editable = !processing
-  const actionPending = confirm.isPending || reprocess.isPending || reviewManually.isPending
+  const actionPending =
+    confirm.isPending || reprocess.isPending || reviewManually.isPending || removeReceipt.isPending
+  const parsingWarnings = [...new Set(data.parsing_report?.warnings ?? [])]
+  let orientationWarning: string | null = null
+  if (data.orientation_report?.needs_review) {
+    orientationWarning =
+      data.orientation_report.review_reason === 'model_rotation_disabled'
+        ? 'Фото могло остаться повёрнутым. Проверьте ориентацию и распознанный текст.'
+        : 'Не удалось надёжно определить ориентацию фото. Проверьте распознанный текст.'
+  }
   const needsReview = data.receipt_status === 'needs_review'
   const hasItems = data.items.length > 0
   const incompleteItems = data.items.some(
@@ -103,12 +144,49 @@ function ReceiptContent({ id }: { id: string }) {
             />
           </div>
           <p>
-            {data.purchase_datetime
-              ? dateTime(data.purchase_datetime)
-              : 'Загружен ' + dateTime(data.created_at)}
+            Покупка: {data.purchase_datetime ? dateTime(data.purchase_datetime) : 'дата не указана'}
           </p>
+          <p>Загрузка: {dateTime(data.created_at)}</p>
         </div>
-        <strong className="receipt-head-total">{money(data.total_amount)}</strong>
+        <div className="receipt-header-actions">
+          <strong className="receipt-head-total">{money(data.total_amount)}</strong>
+          <AlertDialog.Root>
+            <AlertDialog.Trigger>
+              <Button variant="soft" color="red" size="2" disabled={actionPending}>
+                Удалить чек
+              </Button>
+            </AlertDialog.Trigger>
+            <AlertDialog.Content maxWidth="440px">
+              <AlertDialog.Title>Удалить чек?</AlertDialog.Title>
+              <AlertDialog.Description>
+                Чек, его фото и товары будут удалены. Расходы по этому чеку исчезнут из аналитики.
+                {hasUnsavedChanges && ' Несохранённые изменения пропадут.'}
+              </AlertDialog.Description>
+              <div className="dialog-actions">
+                <AlertDialog.Cancel>
+                  <Button variant="soft" color="gray">
+                    Отмена
+                  </Button>
+                </AlertDialog.Cancel>
+                <AlertDialog.Action>
+                  <Button
+                    color="red"
+                    onClick={() =>
+                      removeReceipt.mutate(undefined, {
+                        onSuccess: () => {
+                          deleted.current = true
+                          void navigate('/receipts', { replace: true })
+                        },
+                      })
+                    }
+                  >
+                    Удалить чек
+                  </Button>
+                </AlertDialog.Action>
+              </div>
+            </AlertDialog.Content>
+          </AlertDialog.Root>
+        </div>
       </header>
       {processing && (
         <section className="processing-panel" role="status">
@@ -116,6 +194,7 @@ function ReceiptContent({ id }: { id: string }) {
           <p>Чек сохранён. Статус обновится автоматически.</p>
         </section>
       )}
+      {removeReceipt.isError && <ErrorNotice error={removeReceipt.error} />}
       {failedDraft && (
         <ErrorNotice
           error={
@@ -123,6 +202,54 @@ function ReceiptContent({ id }: { id: string }) {
             'Не удалось распознать чек. Его можно заполнить вручную.'
           }
         />
+      )}
+      {!failedDraft &&
+        (data.processing_status === 'failed' || data.processing_status === 'retry_scheduled') &&
+        data.processing_error_message && (
+          <Callout.Root color="amber">
+            <Callout.Text>Ошибка распознавания: {data.processing_error_message}</Callout.Text>
+          </Callout.Root>
+        )}
+      {(orientationWarning || parsingWarnings.length > 0) && (
+        <Callout.Root color="amber" className="receipt-warnings">
+          <div>
+            <strong>Предупреждения распознавания</strong>
+            <ul>
+              {orientationWarning && <li>{orientationWarning}</li>}
+              {parsingWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          </div>
+        </Callout.Root>
+      )}
+      <div role="status" className="receipt-toast-region">
+        {confirmationNotice != null && (
+          <div className="receipt-confirmation-toast" key={confirmationNotice}>
+            <CheckCircleIcon size={22} aria-hidden="true" />
+            <strong>Чек подтверждён</strong>
+          </div>
+        )}
+      </div>
+      {blocker.state === 'blocked' && (
+        <AlertDialog.Root open onOpenChange={(open) => !open && blocker.reset()}>
+          <AlertDialog.Content maxWidth="440px">
+            <AlertDialog.Title>Уйти без сохранения?</AlertDialog.Title>
+            <AlertDialog.Description>
+              В чеке есть несохранённые изменения. Если уйти со страницы, они пропадут.
+            </AlertDialog.Description>
+            <div className="dialog-actions">
+              <AlertDialog.Cancel>
+                <Button variant="soft" color="gray">
+                  Остаться
+                </Button>
+              </AlertDialog.Cancel>
+              <Button color="red" onClick={() => blocker.proceed()}>
+                Уйти без сохранения
+              </Button>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Root>
       )}
       {confirmed && data.confirmed_at && (
         <Callout.Root className="confirmation-note">

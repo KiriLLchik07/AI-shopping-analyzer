@@ -1,6 +1,6 @@
 import { Button, Callout, Skeleton } from '@radix-ui/themes'
 import { WarningCircleIcon, TrayIcon } from '@phosphor-icons/react'
-import { errorMessage } from '../api/client'
+import { ApiError, errorMessage } from '../api/client'
 import type { ReactNode } from 'react'
 
 export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -11,6 +11,9 @@ export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => vo
       </Callout.Icon>
       <Callout.Text>
         {typeof error === 'string' ? error : errorMessage(error)}
+        {error instanceof ApiError && error.correlationId && (
+          <small className="request-id">Код запроса: {error.correlationId}</small>
+        )}
         {retry && (
           <Button type="button" variant="soft" color="red" onClick={retry}>
             Повторить

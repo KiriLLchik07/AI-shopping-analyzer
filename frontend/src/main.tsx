@@ -2,13 +2,26 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { Theme } from '@radix-ui/themes'
-import { BrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { SessionQueries } from './auth/SessionQueries'
 import { useEffect, useState } from 'react'
 import '@fontsource-variable/manrope'
 import '@radix-ui/themes/styles.css'
 import './styles.css'
+
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <AuthProvider>
+        <SessionQueries>
+          <App />
+        </SessionQueries>
+      </AuthProvider>
+    ),
+  },
+])
 
 function Root() {
   const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -26,13 +39,7 @@ function Root() {
       radius="medium"
       panelBackground="solid"
     >
-      <BrowserRouter>
-        <AuthProvider>
-          <SessionQueries>
-            <App />
-          </SessionQueries>
-        </AuthProvider>
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </Theme>
   )
 }
