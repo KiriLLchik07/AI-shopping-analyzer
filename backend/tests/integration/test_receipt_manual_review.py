@@ -247,6 +247,9 @@ def test_edit_item_preserves_omitted_fields(review_item, client, field, value):
     else:
         assert after[field] == value
     changed = {field, "updated_at"}
+    if field == "raw_name":
+        assert after["normalized_name"] == "другое название"
+        changed.add("normalized_name")
     if field in {"raw_name", "normalized_name"}:
         changed.add("category_source")
         changed |= {
