@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.core.logging import get_correlation_id, normalize_correlation_id
@@ -88,27 +88,6 @@ class ReceiptRepository:
             query = query.with_for_update().execution_options(populate_existing=True)
         return self.db_session.scalars(query).one_or_none()
 
-    def update_receipt(
-        self, receipt: Receipt, update_data: dict[str, object]
-    ) -> Receipt:
-
-        for field, value in update_data.items():
-            setattr(receipt, field, value)
-
-        receipt.manually_updated_fields = sorted(
-            set(receipt.manually_updated_fields or ()) | update_data.keys()
-        )
-        if receipt.receipt_status == ReceiptReviewStatus.CONFIRMED:
-            receipt.receipt_status = ReceiptReviewStatus.NEEDS_REVIEW
-        receipt.confirmed_at = None
-        self.db_session.flush()
-        return receipt
-
-    def confirm_receipt(self, receipt: Receipt, confirmed_at: datetime) -> None:
-        receipt.receipt_status = ReceiptReviewStatus.CONFIRMED
-        receipt.confirmed_at = confirmed_at
-        self.db_session.flush()
-
     def get_receipt_items(self, receipt_id: UUID) -> list[ReceiptItem]:
         query = (
             select(ReceiptItem)
@@ -180,21 +159,3 @@ class ReceiptRepository:
         self.db_session.flush()
 
         return receipt
-
-    def increment_items_revision(self, receipt_id: UUID) -> None:
-        self.db_session.execute(
-            update(Receipt)
-            .where(Receipt.receipt_id == receipt_id)
-            .values(
-                items_revision=Receipt.items_revision + 1,
-                confirmed_at=None,
-                receipt_status=case(
-                    (
-                        Receipt.receipt_status == ReceiptReviewStatus.CONFIRMED,
-                        ReceiptReviewStatus.NEEDS_REVIEW,
-                    ),
-                    else_=Receipt.receipt_status,
-                ),
-            )
-        )
-        self.db_session.flush()

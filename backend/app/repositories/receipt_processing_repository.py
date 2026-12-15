@@ -6,7 +6,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.app.models import Receipt, ReceiptItem
-from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
+from backend.app.models.enums import ProcessingStatus
 from backend.app.schemas.items import ReceiptItemData
 from backend.app.schemas.ocr import OcrResult
 from backend.app.schemas.orientation import OrientationReport
@@ -74,7 +74,6 @@ class ReceiptProcessingRepository:
         receipt.processing_replace_items = replace_items
 
         receipt.processing_result_saved_at = None
-        receipt.confirmed_at = None
         receipt.raw_ocr_text = None
         receipt.ocr_confidence = None
         receipt.ocr_fragments = None
@@ -135,8 +134,6 @@ class ReceiptProcessingRepository:
             ):
                 receipt.purchase_datetime = purchased_at
         receipt.processing_result_saved_at = saved_at
-        receipt.confirmed_at = None
-        receipt.receipt_status = ReceiptReviewStatus.NEEDS_REVIEW
         receipt.processing_status = ProcessingStatus.SUCCEEDED
         receipt.ocr_due_at = None
 
