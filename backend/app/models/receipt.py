@@ -166,6 +166,9 @@ class ReceiptItem(Base):
     )
     raw_name: Mapped[str] = mapped_column(String(256), nullable=False)
     normalized_name: Mapped[str | None] = mapped_column(String(256))
+    normalized_name_is_manual: Mapped[bool | None] = mapped_column(
+        Boolean, default=False
+    )
     category_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("categories.category_id", ondelete="SET NULL"),

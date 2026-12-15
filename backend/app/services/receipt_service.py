@@ -23,6 +23,7 @@ from backend.app.models.enums import (
 )
 from backend.app.models.object_cleanup_task import ObjectCleanupTask
 from backend.app.models.receipt import Receipt, ReceiptItem
+from backend.app.parsing.names import normalize_item_name
 from backend.app.repositories.category_repository import CategoryRepository
 from backend.app.repositories.receipt_repository import ReceiptRepository
 from backend.app.schemas.items import ReceiptItemData
@@ -227,6 +228,7 @@ class ReceiptService:
             .suggest_items((ReceiptItemData.model_validate(payload),))[0]
             .model_dump()
         )
+        item_data["normalized_name_is_manual"] = payload.normalized_name is not None
         if "category_id" in payload.model_fields_set:
             item_data["category_id"] = payload.category_id
             item_data["category_confirmed_at"] = datetime.now(timezone.utc)
@@ -282,11 +284,24 @@ class ReceiptService:
             self._validate_category(update_data["category_id"])
 
         if {"raw_name", "normalized_name"} & update_data.keys():
+            if "normalized_name" in update_data:
+                is_manual = update_data["normalized_name"] is not None
+            else:
+                is_manual = receipt_item.normalized_name_is_manual
+                if is_manual is None:
+                    is_manual = (
+                        receipt_item.normalized_name is not None
+                        and receipt_item.normalized_name
+                        != normalize_item_name(receipt_item.raw_name)
+                    )
+            if not is_manual and "normalized_name" not in update_data:
+                update_data["normalized_name"] = normalize_item_name(
+                    update_data.get("raw_name", receipt_item.raw_name)
+                )
             candidate = ReceiptItemData.model_validate(receipt_item).model_copy(
                 update=update_data
             )
-            if "raw_name" in update_data and "normalized_name" not in update_data:
-                candidate = candidate.model_copy(update={"normalized_name": None})
+            update_data["normalized_name_is_manual"] = is_manual
             suggestion = ReceiptCategorizationService(self.db_session).suggest_items(
                 (candidate,)
             )[0]
