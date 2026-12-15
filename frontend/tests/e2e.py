@@ -346,7 +346,7 @@ class Api:
                     "period_end": "2026-10-31",
                     "created_at": "2026-10-21T10:30:00Z",
                     "model_name": "qwen3.5:4b",
-                    "timezone": "Asia/Omsk",
+                    "timezone": body["timezone"],
                     "input_data": {
                         "current": {"total_amount": "8274.60", "purchase_count": 12},
                         "previous": {"total_amount": "7751.50"},
@@ -409,9 +409,15 @@ def run(base_url):
             headless=True, args=["--host-resolver-rules=MAP localhost 127.0.0.1"]
         )
         checks = 0
-        for width, theme in [(1440, "light"), (390, "light"), (320, "dark")]:
+        for width, theme, timezone, local_time in [
+            (1440, "light", "Asia/Omsk", "15:45"),
+            (390, "light", "Europe/Berlin", "11:45"),
+            (320, "dark", "America/New_York", "05:45"),
+        ]:
             context = browser.new_context(
-                viewport={"width": width, "height": 960}, color_scheme=theme
+                viewport={"width": width, "height": 960},
+                color_scheme=theme,
+                timezone_id=timezone,
             )
             api = Api()
             context.route(re.compile(r"^https?://[^/]+/api/"), api.handle)
@@ -445,6 +451,9 @@ def run(base_url):
             )
             page.reload()
             expect(page.get_by_role("heading", name="Данные чека")).to_be_visible()
+            expect(page.locator("input[type=datetime-local]")).to_have_value(
+                f"2026-10-21T{local_time}"
+            )
             page.wait_for_load_state("networkidle")
             no_overflow(page)
             page.screenshot(
@@ -552,6 +561,17 @@ def run(base_url):
             ).to_have_count(0)
             page.get_by_role("link", name="Чеки", exact=True).click()
             expect(page.locator(".receipt-row")).to_have_count(1)
+            with page.expect_response(
+                lambda response: (
+                    urlsplit(response.url).path == "/api/receipts"
+                    and "date_from" in parse_qs(urlsplit(response.url).query)
+                )
+            ) as filtered:
+                page.get_by_label("Дата покупки").fill("2026-10-21")
+            filters = parse_qs(urlsplit(filtered.value.url).query)
+            assert filters["date_from"] == filters["date_to"] == ["2026-10-21"]
+            assert filters["timezone"] == [timezone]
+            page.get_by_label("Дата покупки").fill("")
             page.get_by_label("Статус", exact=True).select_option("confirmed")
             expect(page.get_by_role("heading", name="Чеки не найдены")).to_be_visible()
             page.get_by_role("button", name="Сбросить фильтры").click()
@@ -584,7 +604,7 @@ def run(base_url):
                 == 2
             )
             assert any(
-                call[3].get("timezone") == ["Asia/Omsk"]
+                call[3].get("timezone") == [timezone]
                 for call in api.calls
                 if call[1] == "/api/analytics/summary"
             )
