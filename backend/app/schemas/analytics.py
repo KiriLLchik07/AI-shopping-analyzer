@@ -4,7 +4,6 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     AwareDatetime,
@@ -14,6 +13,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from backend.app.schemas.validation import validate_timezone_name
 
 
 class AnalyticsPeriod(StrEnum):
@@ -57,12 +58,7 @@ class AnalyticsPeriodParams(BaseModel):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
-        if value is not None:
-            try:
-                ZoneInfo(value)
-            except (ZoneInfoNotFoundError, ValueError) as error:
-                raise ValueError("timezone must be an IANA timezone") from error
-        return value
+        return validate_timezone_name(value) if value is not None else None
 
     @model_validator(mode="after")
     def validate_period(self) -> Self:

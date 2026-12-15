@@ -18,6 +18,7 @@ from backend.app.schemas.validation import (
     LoginPassword,
     NormalizedEmail,
     RegistrationPassword,
+    validate_timezone_name,
 )
 
 
@@ -45,8 +46,14 @@ class ReceiptListParams(BaseModel):
     page_size: int = Field(default=20, ge=1, le=100)
     date_from: date | None = None
     date_to: date | None = None
+    timezone: str = Field(default="UTC", min_length=1, max_length=100)
     store_name: str | None = Field(default=None, min_length=1, max_length=100)
     receipt_status: ReceiptReviewStatus | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return validate_timezone_name(value)
 
     @model_validator(mode="after")
     def validate_date_range(self) -> Self:
