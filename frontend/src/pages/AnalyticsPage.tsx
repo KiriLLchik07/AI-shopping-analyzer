@@ -13,7 +13,7 @@ import type {
   Summary,
   TrendPoint,
 } from '../api/types'
-import { browserTimezone, money, shortDate } from '../lib/format'
+import { browserTimezone, categoryLabel, money, shortDate } from '../lib/format'
 import { Empty, ErrorNotice, Loading } from '../components/Feedback'
 
 const presets = [
@@ -303,7 +303,7 @@ export function AnalyticsPage() {
               {categories.data.items.map((c) => (
                 <div className="category-expense" key={c.category_id || c.category_name}>
                   <div>
-                    <span>{c.category_name}</span>
+                    <span>{categoryLabel(c.category_name)}</span>
                     <strong>{money(c.total_amount)}</strong>
                   </div>
                   <div

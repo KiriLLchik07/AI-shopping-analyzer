@@ -1,12 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   browserTimezone,
+  categoryLabel,
   cents,
   decimal,
   lineTotal,
   localDateTime,
   localDateTimeToIso,
 } from './format'
+
+it.each([
+  ['молочные продукты', 'Молочные продукты'],
+  ['чай и кофе', 'Чай и кофе'],
+  ['', ''],
+])('formats category labels %s', (category, label) => {
+  expect(categoryLabel(category)).toBe(label)
+})
 
 describe('receipt arithmetic', () => {
   it('accepts commas and preserves decimal strings', () => {

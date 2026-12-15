@@ -92,9 +92,9 @@ def test_upgrade_from_v010_preserves_receipt_data(migration_database, has_date):
         connection.execute(
             text("""
                 INSERT INTO receipt_items
-                    (receipt_item_id, receipt_id, raw_name, quantity,
+                    (receipt_item_id, receipt_id, raw_name, normalized_name, quantity,
                      unit_price, total_price)
-                VALUES (:item_id, :receipt_id, 'Молоко', 1, 100.00, 100.00)
+                VALUES (:item_id, :receipt_id, 'Молоко', 'Молоко фермерское', 1, 100.00, 100.00)
             """),
             {"item_id": item_id, "receipt_id": receipt_id},
         )
@@ -123,6 +123,8 @@ def test_upgrade_from_v010_preserves_receipt_data(migration_database, has_date):
         assert item is not None
         assert item.receipt_id == receipt_id
         assert item.raw_name == "Молоко"
+        assert item.normalized_name == "Молоко фермерское"
+        assert item.normalized_name_is_manual is None
         assert item.total_price == Decimal("100.00")
 
 

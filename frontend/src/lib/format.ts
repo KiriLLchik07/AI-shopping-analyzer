@@ -95,3 +95,7 @@ export function lineTotal(quantity: string, price: string) {
   const units = BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, '0'))
   return centsString((units * cents(price) + 500n) / 1000n)
 }
+
+export function categoryLabel(name: string) {
+  return name.replace(/^./u, (first) => first.toLocaleUpperCase('ru-RU'))
+}

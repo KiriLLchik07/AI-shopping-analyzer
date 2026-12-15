@@ -7,6 +7,7 @@ import type { Category, ReceiptDetail, ReceiptItem } from '../api/types'
 import { useQuery } from '@tanstack/react-query'
 import {
   browserTimezone,
+  categoryLabel,
   decimal,
   lineTotal,
   localDateTime,
@@ -293,7 +294,7 @@ function ItemRow({
           <option value="">Без категории</option>
           {categories.map((c) => (
             <option key={c.category_id} value={c.category_id}>
-              {c.category_name}
+              {categoryLabel(c.category_name)}
             </option>
           ))}
         </select>
@@ -438,7 +439,7 @@ function AddItem({
                 <option value="">Предложить автоматически</option>
                 {categories.map((c) => (
                   <option key={c.category_id} value={c.category_id}>
-                    {c.category_name}
+                    {categoryLabel(c.category_name)}
                   </option>
                 ))}
               </select>

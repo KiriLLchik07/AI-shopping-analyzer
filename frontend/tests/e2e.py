@@ -151,7 +151,7 @@ class Api:
         elif path == "/api/categories":
             reply(
                 [
-                    {"category_id": "food", "category_name": "Продукты"},
+                    {"category_id": "food", "category_name": "продукты"},
                     {"category_id": "other", "category_name": "Прочее"},
                 ]
             )
@@ -262,13 +262,13 @@ class Api:
                     "items": [
                         {
                             "category_id": "food",
-                            "category_name": "Продукты",
+                            "category_name": "продукты",
                             "total_amount": "6219.70",
                             "purchase_count": 10,
                         },
                         {
                             "category_id": "cafe",
-                            "category_name": "Кафе",
+                            "category_name": "кафе",
                             "total_amount": "2054.90",
                             "purchase_count": 2,
                         },
@@ -509,6 +509,9 @@ def run(base_url):
             page.screenshot(
                 path=str(ARTIFACTS / f"receipt-{width}-{theme}.png"), full_page=True
             )
+            category = page.get_by_label("Категория товара МОЛОКО", exact=True)
+            expect(category.locator('option[value="food"]')).to_have_text("Продукты")
+            expect(category).to_have_value("food")
             page.get_by_label("Название товара МОЛОКО").fill("Молоко 3,2%")
             expect(
                 page.get_by_role("button", name="Подтвердить чек", exact=True)
@@ -534,6 +537,7 @@ def run(base_url):
                 page.screenshot(
                     path=str(ARTIFACTS / "add-item-dialog.png"), full_page=True
                 )
+            expect(dialog.locator('option[value="food"]')).to_have_text("Продукты")
             dialog.get_by_label("Название товара").fill("Тестовая позиция")
             dialog.get_by_label("Цена, ₽", exact=True).fill("0")
             dialog.get_by_label("Сумма, ₽", exact=True).fill("0")
@@ -549,6 +553,9 @@ def run(base_url):
                 0
             )
             page.get_by_role("link", name="Аналитика", exact=True).click()
+            expect(
+                page.locator(".category-panel").get_by_text("Продукты", exact=True)
+            ).to_be_visible()
             expect(
                 page.get_by_role("heading", name="Динамика расходов")
             ).to_be_visible()

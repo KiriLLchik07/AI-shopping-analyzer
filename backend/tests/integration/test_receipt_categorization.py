@@ -307,3 +307,96 @@ def test_invalid_manual_category_is_atomic(owner_receipt, client):
     )
     assert response.status_code == 404
     assert item_body(client, receipt_id) == body
+
+
+@pytest.mark.parametrize("manual_category", [False, True])
+def test_raw_rename_updates_automatic_name_in_analytics(
+    owner_receipt, client, manual_category
+):
+    receipt_id, _ = owner_receipt
+    process(receipt_id)
+    body = item_body(client, receipt_id)
+    url = f"/api/receipts/{receipt_id}/items/{body['receipt_item_id']}"
+    choice = str(default_category_id("напитки"))
+    if manual_category:
+        assert client.patch(url, json={"category_id": choice}).status_code == 200
+
+    response = client.patch(url, json={"raw_name": "ВОДКА"})
+    assert response.status_code == 200
+    updated = response.json()
+    alcohol = str(default_category_id("алкоголь"))
+    assert updated["normalized_name"] == "водка"
+    assert updated["suggested_category_id"] == alcohol
+    assert updated["category_id"] == (choice if manual_category else alcohol)
+
+    assert (
+        client.patch(
+            f"/api/receipts/{receipt_id}",
+            json={"purchase_datetime": "2026-10-21T10:00:00Z"},
+        ).status_code
+        == 200
+    )
+    assert client.post(f"/api/receipts/{receipt_id}/confirm").status_code == 200
+
+    period = {"date_from": "2026-10-01", "date_to": "2026-10-31", "timezone": "UTC"}
+    products = client.get("/api/analytics/products/top", params=period)
+    assert products.status_code == 200
+    assert [row["product_name"] for row in products.json()["items"]] == ["водка"]
+    categories = client.get("/api/analytics/categories", params=period)
+    assert categories.status_code == 200
+    assert [row["category_id"] for row in categories.json()["items"]] == [
+        updated["category_id"]
+    ]
+
+
+def test_manual_name_is_preserved_even_if_it_matches_automatic_name(
+    owner_receipt, client
+):
+    receipt_id, _ = owner_receipt
+    process(receipt_id)
+    body = item_body(client, receipt_id)
+    url = f"/api/receipts/{receipt_id}/items/{body['receipt_item_id']}"
+    assert client.patch(url, json={"normalized_name": "молоко"}).status_code == 200
+
+    response = client.patch(url, json={"raw_name": "ВОДКА"})
+    assert response.status_code == 200
+    assert response.json()["normalized_name"] == "молоко"
+    assert response.json()["suggested_category_id"] == str(
+        default_category_id("продукты")
+    )
+
+    response = client.patch(url, json={"normalized_name": None})
+    assert response.status_code == 200
+    assert response.json()["normalized_name"] is None
+    assert response.json()["suggested_category_id"] == str(
+        default_category_id("алкоголь")
+    )
+
+    response = client.patch(url, json={"raw_name": "Водка 0,5 л"})
+    assert response.status_code == 200
+    assert response.json()["normalized_name"] == "водка 0,5 л"
+    assert response.json()["suggested_category_id"] == str(
+        default_category_id("алкоголь")
+    )
+
+
+@pytest.mark.parametrize(
+    ("legacy_name", "expected"), [("молоко", "водка"), ("Моё название", "Моё название")]
+)
+def test_legacy_name_is_inferred_before_replacing_raw_name(
+    owner_receipt, client, legacy_name, expected
+):
+    receipt_id, _ = owner_receipt
+    process(receipt_id)
+    body = item_body(client, receipt_id)
+    with SessionLocal.begin() as session:
+        item = session.get(ReceiptItem, body["receipt_item_id"])
+        item.normalized_name = legacy_name
+        item.normalized_name_is_manual = None
+
+    response = client.patch(
+        f"/api/receipts/{receipt_id}/items/{body['receipt_item_id']}",
+        json={"raw_name": "ВОДКА"},
+    )
+    assert response.status_code == 200
+    assert response.json()["normalized_name"] == expected
