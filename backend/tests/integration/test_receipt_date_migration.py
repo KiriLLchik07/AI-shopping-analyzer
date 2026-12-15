@@ -52,6 +52,7 @@ def test_upgrade_empty_database_to_head(migration_database):
             ScriptDirectory.from_config(config).get_heads()
         )
         assert connection.scalar(text("SELECT count(*) FROM users")) == 0
+        assert connection.scalar(text("SELECT count(*) FROM llm_report_jobs")) == 0
         assert connection.scalar(text("SELECT count(*) FROM receipts")) == 0
         assert connection.scalar(text("SELECT count(*) FROM categories")) > 0
 
@@ -154,3 +155,41 @@ def test_registration_migration_preserves_existing_user(migration_database):
             == "legacy@example.com"
         )
         connection.execute(insert_user, {"user_id": uuid4(), "email": long_email})
+
+
+def test_report_queue_migration_preserves_saved_reports(migration_database):
+    config, migration_engine = migration_database
+    command.upgrade(config, "5c1e95c0ed82")
+    owner_id, report_id = uuid4(), uuid4()
+    with migration_engine.begin() as connection:
+        connection.execute(
+            text("""
+                INSERT INTO users
+                    (user_id, user_name, user_surname, user_mail, user_password_hash)
+                VALUES (:owner, 'Test', 'User', 'legacy-report@example.com', 'test-hash')
+            """),
+            {"owner": owner_id},
+        )
+        connection.execute(
+            text("""
+                INSERT INTO llm_reports
+                    (report_id, user_id, period_start, period_end, timezone, input_data,
+                     report_data, prompt_version, schema_version, provider_name, model_name)
+                VALUES (:id, :owner, '2026-09-01', '2026-09-30', 'UTC', '{}',
+                        '{"summary":"Сохранённый отчёт"}', 'monthly-v1',
+                        'monthly-report-v1', 'ollama', 'test-model')
+            """),
+            {"id": report_id, "owner": owner_id},
+        )
+    command.upgrade(config, "head")
+    with migration_engine.connect() as connection:
+        assert (
+            connection.scalar(
+                text(
+                    "SELECT report_data ->> 'summary' FROM llm_reports WHERE report_id = :id"
+                ),
+                {"id": report_id},
+            )
+            == "Сохранённый отчёт"
+        )
+        assert connection.scalar(text("SELECT count(*) FROM llm_report_jobs")) == 0

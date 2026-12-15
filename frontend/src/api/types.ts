@@ -67,6 +67,14 @@ export type MonthComparison = {
   current: { total_amount: Money }
   previous: { total_amount: Money }
 }
+export type ReportJob = {
+  job_id: string
+  month: string
+  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  report_id: string | null
+  error_code: string | null
+  error_message: string | null
+}
 export type ReportSummary = {
   report_id: string
   period_start: string

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@radix-ui/themes'
 import {
@@ -9,7 +9,7 @@ import {
   ArrowLeftIcon,
 } from '@phosphor-icons/react'
 import { apiJson, apiRequest } from '../api/client'
-import type { Page, Report, ReportSummary } from '../api/types'
+import type { Page, Report, ReportJob, ReportSummary } from '../api/types'
 import { browserTimezone, dateTime, money, monthNow } from '../lib/format'
 import { Empty, ErrorNotice, Loading } from '../components/Feedback'
 import { Pagination } from '../components/Pagination'
@@ -23,7 +23,6 @@ export function ReportsPage() {
   return reportId ? <ReportView key={reportId} id={reportId} /> : <ReportsList />
 }
 function ReportsList() {
-  const navigate = useNavigate()
   const client = useQueryClient()
   const [month, setMonth] = useState(monthNow)
   const [params, setParams] = useSearchParams()
@@ -33,15 +32,33 @@ function ReportsList() {
     queryFn: ({ signal }) =>
       apiRequest<Page<ReportSummary>>(`/api/llm/reports?page=${page}&page_size=10`, { signal }),
   })
+  const generation = useQuery({
+    queryKey: ['report-generation'],
+    queryFn: ({ signal }) =>
+      apiRequest<ReportJob | null>('/api/llm/reports/monthly/status', { signal }),
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      return status === 'queued' || status === 'running' ? 2000 : false
+    },
+  })
+  const job = generation.data
+  const generating = job?.status === 'queued' || job?.status === 'running'
+  const completedReportId = job?.status === 'succeeded' ? job.report_id : null
+  useEffect(() => {
+    if (completedReportId) void client.invalidateQueries({ queryKey: ['reports'] })
+  }, [client, completedReportId])
+
   const create = useMutation({
     mutationFn: () =>
-      apiJson<Report>('/api/llm/reports/monthly', 'POST', {
+      apiJson<ReportJob>('/api/llm/reports/monthly', 'POST', {
         month: month + '-01',
         timezone: browserTimezone(),
       }),
-    onSuccess: (report) => {
-      client.setQueryData(['report', report.report_id], report)
-      void client.invalidateQueries({ queryKey: ['reports'] })
+    onMutate: () => client.cancelQueries({ queryKey: ['report-generation'] }),
+    onSuccess: (acceptedJob) => {
+      client.setQueryData(['report-generation'], acceptedJob)
+      void client.invalidateQueries({ queryKey: ['report-generation'] })
     },
   })
   return (
@@ -66,9 +83,7 @@ function ReportsList() {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            create.mutate(undefined, {
-              onSuccess: (report) => navigate(`/reports/${report.report_id}`),
-            })
+            create.mutate()
           }}
         >
           <label>
@@ -82,22 +97,37 @@ function ReportsList() {
               }}
               required
               max={monthNow()}
-              disabled={create.isPending}
+              disabled={create.isPending || generating}
             />
           </label>
-          <Button type="submit" loading={create.isPending} disabled={!month}>
+          <Button
+            type="submit"
+            loading={create.isPending}
+            disabled={!month || create.isPending || generating || generation.isPending}
+          >
             <SparkleIcon size={18} />
             Создать отчёт
           </Button>
         </form>
       </section>
-      {create.isPending && (
+      {generating && job && (
         <div className="generation-state" role="status">
-          <Loading label="Модель анализирует расходы. Это может занять несколько минут." />
-          <p className="muted">
-            Отчёт появится здесь после сохранения. Не запускайте генерацию повторно.
-          </p>
+          <Loading
+            label={
+              job.status === 'queued' ? 'Отчёт ждёт в очереди.' : 'Модель анализирует расходы.'
+            }
+          />
+          <p className="muted">Отчёт за {monthLabel(job.month)} появится в истории.</p>
         </div>
+      )}
+      {completedReportId && (
+        <div className="generation-state" role="status">
+          Отчёт готов. <Link to={`/reports/${completedReportId}`}>Открыть отчёт</Link>
+        </div>
+      )}
+      {job?.status === 'failed' && job.error_message && <ErrorNotice error={job.error_message} />}
+      {generation.isError && (
+        <ErrorNotice error={generation.error} retry={() => void generation.refetch()} />
       )}
       {create.isError && <ErrorNotice error={create.error} />}
       <section className="surface reports-list">

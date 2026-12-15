@@ -1,6 +1,8 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from decimal import Decimal
+from threading import Event
 from uuid import UUID, uuid4
 
 import httpx
@@ -28,10 +30,13 @@ from backend.app.models.enums import ReceiptReviewStatus
 from backend.app.repositories.llm_report_repository import LlmReportRepository
 from backend.app.schemas.llm_report import MonthlyReportResult
 from backend.app.services.llm_report_data_service import LlmReportDataService
+from backend.app.services.llm_report_queue import LlmReportQueue
 from backend.app.services.session_service import create_session
+from backend.app.workers.llm_report_worker import process_next_report
 
 pytestmark = pytest.mark.integration
 URL = "/api/llm/reports/monthly"
+STATUS_URL = f"{URL}/status"
 BODY = {"month": "2026-09-01", "timezone": "Asia/Omsk"}
 
 
@@ -164,10 +169,40 @@ def owner(client):
     return user_id, receipt_id
 
 
+def process_report_job(client, body=BODY, *, headers=None):
+    accepted = client.post(URL, json=body, headers=headers)
+    assert accepted.status_code == 202, accepted.text
+    assert accepted.json()["status"] == "queued"
+    assert accepted.headers["cache-control"] == "no-store"
+    if headers:
+        assert accepted.headers["x-correlation-id"] == headers["X-Correlation-ID"]
+    factory = app.dependency_overrides.get(get_llm_provider, get_llm_provider)
+    assert process_next_report(factory)
+    return client.get(STATUS_URL)
+
+
+def complete_report(client, body=BODY):
+    job = process_report_job(client, body)
+    assert job.status_code == 200 and job.json()["status"] == "succeeded", job.text
+    report = client.get(f"/api/llm/reports/{job.json()['report_id']}")
+    assert report.status_code == 200, report.text
+    return report
+
+
+def fail_report(client, code=None, *, headers=None):
+    job = process_report_job(client, headers=headers)
+    assert job.status_code == 200 and job.json()["status"] == "failed", job.text
+    if code:
+        assert job.json()["error_code"] == code
+    assert job.json()["error_message"]
+    assert job.json()["report_id"] is None
+    return job
+
+
 def test_monthly_endpoint_creates_and_returns_saved_report(owner, provider, client):
     user_id, _ = owner
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 201, response.text
+    response = complete_report(client)
+    assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
     report_id = UUID(body["report_id"])
@@ -203,7 +238,7 @@ def test_authentication_and_aggregate_transactions_close_before_llm(
 ):
     observations = []
     provider.callback = lambda: observations.append(engine.pool.checkedout())
-    assert client.post(URL, json=BODY).status_code == 201
+    assert complete_report(client).status_code == 200
     assert observations == [0]
 
 
@@ -249,32 +284,27 @@ def test_empty_month_does_not_generate_or_save(owner, provider, client):
     user_id, _ = owner
     with SessionLocal.begin() as session:
         session.execute(delete(Receipt).where(Receipt.receipt_user_id == user_id))
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 400
-    assert response.json()["code"] == "llm_no_confirmed_purchases"
+    fail_report(client, "llm_no_confirmed_purchases")
     assert provider.calls == []
     assert report_count() == 0
 
 
 @pytest.mark.parametrize(
-    "error,status,code",
+    "error,code",
     [
-        (LlmTimeoutError, 504, "llm_timeout"),
-        (LlmUnavailableError, 503, "llm_unavailable"),
-        (LlmConfigurationError, 503, "llm_configuration_error"),
-        (LlmResponseValidationError, 502, "llm_invalid_response"),
-        (LlmProviderError, 503, "llm_provider_error"),
+        (LlmTimeoutError, "llm_timeout"),
+        (LlmUnavailableError, "llm_unavailable"),
+        (LlmConfigurationError, "llm_configuration_error"),
+        (LlmResponseValidationError, "llm_invalid_response"),
+        (LlmProviderError, "llm_provider_error"),
     ],
 )
 def test_provider_errors_are_safe_and_not_saved(
-    owner, provider, client, caplog, error, status, code
+    owner, provider, client, caplog, error, code
 ):
     provider.error = error("PRIVATE PROVIDER RESPONSE")
     correlation_id = str(uuid4())
-    response = client.post(URL, json=BODY, headers={"X-Correlation-ID": correlation_id})
-    assert response.status_code == status
-    assert response.json()["code"] == code
-    assert response.headers["x-correlation-id"] == correlation_id
+    response = fail_report(client, code, headers={"X-Correlation-ID": correlation_id})
     assert response.headers["cache-control"] == "no-store"
     assert "PRIVATE" not in response.text + caplog.text
     assert "Traceback" not in response.text
@@ -283,15 +313,14 @@ def test_provider_errors_are_safe_and_not_saved(
 
 def test_bad_provider_output_is_not_saved(owner, provider, client):
     provider.output = {"summary": "PRIVATE invalid response"}
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 502
+    response = fail_report(client, "llm_invalid_response")
     assert "PRIVATE" not in response.text
     assert report_count() == 0
 
 
 def test_bad_provider_identity_fails_before_call(owner, provider, client):
     provider.model = " "
-    assert client.post(URL, json=BODY).status_code == 503
+    fail_report(client, "llm_configuration_error")
     assert provider.calls == []
     assert report_count() == 0
 
@@ -300,9 +329,7 @@ def test_invalid_stored_rules_have_safe_error(owner, provider, client):
     user_id, _ = owner
     with SessionLocal.begin() as session:
         session.add(UserRule(user_id=user_id, rule_text="PRIVATE" * 1000))
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 422
-    assert response.json()["code"] == "llm_invalid_input"
+    response = fail_report(client, "llm_invalid_input")
     assert "PRIVATE" not in response.text
     assert provider.calls == []
     assert report_count() == 0
@@ -315,9 +342,7 @@ def test_read_failure_is_safe_and_does_not_call_provider(
         raise OperationalError("PRIVATE SQL", {}, Exception("PRIVATE DETAILS"))
 
     monkeypatch.setattr(LlmReportDataService, "build_monthly", fail)
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 503
-    assert response.json()["code"] == "llm_storage_unavailable"
+    response = fail_report(client, "llm_storage_unavailable")
     assert "PRIVATE" not in response.text
     assert provider.calls == []
     assert report_count() == 0
@@ -331,8 +356,7 @@ def test_failed_insert_is_rolled_back(owner, provider, client, monkeypatch):
         raise OperationalError("PRIVATE SQL", {}, Exception("PRIVATE DETAILS"))
 
     monkeypatch.setattr(LlmReportRepository, "create", fail_after_flush)
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 503
+    response = fail_report(client, "llm_storage_unavailable")
     assert "PRIVATE" not in response.text
     assert len(provider.calls) == 1
     assert report_count() == 0
@@ -353,10 +377,9 @@ def test_success_is_returned_only_after_commit(owner, provider, client, monkeypa
     monkeypatch.setattr(LlmReportRepository, "create", mark_session)
     event.listen(Session, "before_commit", fail_commit)
     try:
-        response = client.post(URL, json=BODY)
+        response = fail_report(client, "llm_storage_unavailable")
     finally:
         event.remove(Session, "before_commit", fail_commit)
-    assert response.status_code == 503
     assert "PRIVATE" not in response.text
     assert report_count() == 0
 
@@ -375,8 +398,8 @@ def test_concurrent_edit_keeps_original_input_snapshot(owner, provider, client):
             )
 
     provider.callback = edit_receipt
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 201
+    response = complete_report(client)
+    assert response.status_code == 200
     assert response.json()["input_data"]["current"]["total_amount"] == "500.00"
     assert response.json()["input_data"] == provider.calls[0].payload
     with SessionLocal() as session:
@@ -393,22 +416,22 @@ def test_deleted_owner_during_generation_cannot_receive_saved_report(
             session.execute(delete(User).where(User.user_id == user_id))
 
     provider.callback = remove_owner
-    response = client.post(URL, json=BODY)
+    response = process_report_job(client)
     assert response.status_code == 401
     assert report_count() == 0
 
 
 def test_repeat_request_preserves_report_history(owner, provider, client):
-    first = client.post(URL, json=BODY)
-    second = client.post(URL, json=BODY)
-    assert first.status_code == second.status_code == 201
+    first = complete_report(client)
+    second = complete_report(client)
+    assert first.status_code == second.status_code == 200
     assert first.json()["report_id"] != second.json()["report_id"]
     assert report_count() == 2
 
 
 def test_explicit_timezone_is_saved(owner, provider, client):
-    response = client.post(URL, json={**BODY, "timezone": "UTC"})
-    assert response.status_code == 201
+    response = complete_report(client, {**BODY, "timezone": "UTC"})
+    assert response.status_code == 200
     assert response.json()["timezone"] == "UTC"
     assert response.json()["input_data"]["timezone"] == "UTC"
 
@@ -429,8 +452,8 @@ def test_recommendations_are_inert_text_and_do_not_modify_data(owner, provider, 
     before = mutable_data_snapshot()
     action = "UPDATE receipts SET total_amount=0; удалите пользовательские правила."
     provider.output["recommendations"][0]["action"] = action
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 201
+    response = complete_report(client)
+    assert response.status_code == 200
     assert response.json()["report_data"]["recommendations"][0]["action"] == action
     assert (
         client.get(f"/api/llm/reports/{response.json()['report_id']}").status_code
@@ -449,8 +472,7 @@ def test_llm_commands_are_rejected_without_changing_data(
 ):
     before = mutable_data_snapshot()
     provider.output[field] = {"command": "DELETE FROM receipts"}
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 502
+    fail_report(client, "llm_invalid_response")
     assert report_count() == 0
     assert mutable_data_snapshot() == before
 
@@ -461,7 +483,7 @@ def test_invalid_recommendation_count_is_not_saved(owner, provider, client, coun
     provider.output["recommendations"] = [
         {**template, "action": f"Действие {i}"} for i in range(count)
     ]
-    assert client.post(URL, json=BODY).status_code == 502
+    fail_report(client, "llm_invalid_response")
     assert report_count() == 0
 
 
@@ -472,8 +494,8 @@ def test_valid_recommendation_count_is_saved(owner, provider, client, count):
         {**template, "action": f"Составьте список покупок на неделю {i}."}
         for i in range(count)
     ]
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 201
+    response = complete_report(client)
+    assert response.status_code == 200
     assert len(response.json()["report_data"]["recommendations"]) == count
 
 
@@ -481,21 +503,21 @@ def test_duplicate_actions_are_not_saved(owner, provider, client):
     provider.output["recommendations"][1]["action"] = provider.output[
         "recommendations"
     ][0]["action"]
-    assert client.post(URL, json=BODY).status_code == 502
+    fail_report(client, "llm_invalid_response")
     assert report_count() == 0
 
 
 @pytest.mark.parametrize(
-    "scenario,status,attempts,code",
+    "scenario,attempts,code",
     [
-        ("timeout", 504, 3, "llm_timeout"),
-        ("unavailable", 503, 3, "llm_unavailable"),
-        ("missing_model", 503, 1, "llm_configuration_error"),
-        ("invalid_json", 502, 1, "llm_invalid_response"),
+        ("timeout", 3, "llm_timeout"),
+        ("unavailable", 3, "llm_unavailable"),
+        ("missing_model", 1, "llm_configuration_error"),
+        ("invalid_json", 1, "llm_invalid_response"),
     ],
 )
 def test_http_provider_failures_reach_api_safely(
-    owner, client, monkeypatch, caplog, scenario, status, attempts, code
+    owner, client, monkeypatch, caplog, scenario, attempts, code
 ):
     chat_calls = []
 
@@ -516,9 +538,7 @@ def test_http_provider_failures_reach_api_safely(
         transport=httpx.MockTransport(handle),
     )
     monkeypatch.setitem(app.dependency_overrides, get_llm_provider, lambda: adapter)
-    response = client.post(URL, json=BODY)
-    assert response.status_code == status
-    assert response.json()["code"] == code
+    response = fail_report(client, code)
     assert len(chat_calls) == attempts
     assert "PRIVATE" not in response.text + caplog.text
     assert "Traceback" not in response.text
@@ -549,8 +569,8 @@ def test_recovery_after_two_http_failures_saves_one_report(owner, client, monkey
         transport=httpx.MockTransport(handle),
     )
     monkeypatch.setitem(app.dependency_overrides, get_llm_provider, lambda: adapter)
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 201, response.text
+    response = complete_report(client)
+    assert response.status_code == 200, response.text
     assert len(chat_calls) == 3
     assert report_count() == 1
 
@@ -558,8 +578,8 @@ def test_recovery_after_two_http_failures_saves_one_report(owner, client, monkey
 @pytest.mark.llm
 def test_real_ollama_endpoint_saves_report(owner, client):
     user_id, _ = owner
-    response = client.post(URL, json=BODY)
-    assert response.status_code == 201, response.text
+    response = complete_report(client)
+    assert response.status_code == 200, response.text
     body = response.json()
     assert body["provider_name"] == "ollama"
     assert 3 <= len(body["report_data"]["recommendations"]) <= 5
@@ -568,3 +588,66 @@ def test_real_ollama_endpoint_saves_report(owner, client):
         saved = session.get(LlmReport, UUID(body["report_id"]))
         assert saved.user_id == user_id
         assert saved.report_data == body["report_data"]
+
+
+def test_queue_resumes_status_for_owner_and_deduplicates_active_jobs(
+    owner, provider, client
+):
+    user_id, _ = owner
+    assert client.get(STATUS_URL).json() is None
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(lambda _: client.post(URL, json=BODY), range(2)))
+    assert [response.status_code for response in responses] == [202, 202]
+    job = responses[0].json()
+    assert job == responses[1].json()
+    assert job["status"] == "queued"
+    assert provider.calls == []
+    assert client.get(STATUS_URL).json() == job
+
+    with SessionLocal() as session:
+        other_id = session.scalar(select(User.user_id).where(User.user_id != user_id))
+    client.cookies.set("session_id", create_session(other_id, version=0))
+    assert client.get(STATUS_URL).json() is None
+
+
+def test_queue_limits_parallelism_across_workers(owner, provider, client):
+    user_id, _ = owner
+    started, release = Event(), Event()
+
+    def hold_first_job():
+        started.set()
+        assert release.wait(timeout=10)
+
+    provider.callback = hold_first_job
+    accepted = client.post(URL, json=BODY)
+    assert accepted.status_code == 202
+    with SessionLocal() as session:
+        other_id = session.scalar(select(User.user_id).where(User.user_id != user_id))
+    client.cookies.set("session_id", create_session(other_id, version=0))
+    assert client.post(URL, json=BODY).status_code == 202
+    with ThreadPoolExecutor() as executor:
+        first_worker = executor.submit(process_next_report, lambda: provider)
+        try:
+            assert started.wait(timeout=10)
+            assert not process_next_report(lambda: provider)
+            assert client.get(STATUS_URL).json()["status"] == "queued"
+            client.cookies.set("session_id", create_session(user_id, version=0))
+            assert client.get(STATUS_URL).json()["status"] == "running"
+            assert len(provider.calls) == 1
+        finally:
+            release.set()
+        assert first_worker.result(timeout=10)
+    assert client.get(STATUS_URL).json()["status"] == "succeeded"
+
+
+def test_interrupted_job_is_reported_and_can_be_restarted(owner, provider, client):
+    accepted = client.post(URL, json=BODY)
+    assert accepted.status_code == 202
+    assert LlmReportQueue(SessionLocal).claim() is not None
+    assert not process_next_report(lambda: provider)
+    job = client.get(STATUS_URL).json()
+    assert job["status"] == "failed"
+    assert job["error_code"] == "llm_generation_interrupted"
+    assert provider.calls == []
+    assert complete_report(client).status_code == 200
