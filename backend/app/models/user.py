@@ -5,6 +5,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import CheckConstraint, DateTime, Integer, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from backend.app.core.registration import (
+    USER_MAIL_MAX_LENGTH,
+    USER_MAIL_PATTERN,
+    USER_NAME_MAX_LENGTH,
+    USER_SURNAME_MAX_LENGTH,
+)
 from backend.app.db.base import Base
 
 if TYPE_CHECKING:
@@ -19,10 +25,12 @@ class User(Base):
     user_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, default=uuid4
     )
-    user_name: Mapped[str] = mapped_column(String(50), nullable=False)
-    user_surname: Mapped[str] = mapped_column(String(100), nullable=False)
+    user_name: Mapped[str] = mapped_column(String(USER_NAME_MAX_LENGTH), nullable=False)
+    user_surname: Mapped[str] = mapped_column(
+        String(USER_SURNAME_MAX_LENGTH), nullable=False
+    )
     user_mail: Mapped[str] = mapped_column(
-        String(50), nullable=False, unique=True, index=True
+        String(USER_MAIL_MAX_LENGTH), nullable=False, unique=True, index=True
     )
     user_password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     session_version: Mapped[int] = mapped_column(
@@ -43,7 +51,7 @@ class User(Base):
 
     __table_args__ = (
         CheckConstraint(
-            r"user_mail ~ '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'",
+            f"user_mail ~ '^{USER_MAIL_PATTERN}$'",
             name="user_mail_validation",
         ),
         CheckConstraint("user_age >= 14", name="user_age_validation"),

@@ -12,12 +12,15 @@ from pydantic import (
     model_validator,
 )
 
+from backend.app.core.registration import USER_NAME_MAX_LENGTH, USER_SURNAME_MAX_LENGTH
 from backend.app.models.enums import ReceiptReviewStatus
 from backend.app.schemas.items import ItemAmount, ItemQuantity
 from backend.app.schemas.validation import (
     LoginPassword,
     NormalizedEmail,
+    RegistrationEmail,
     RegistrationPassword,
+    validate_timezone_name,
 )
 
 
@@ -27,9 +30,9 @@ class UserLoginRequest(BaseModel):
 
 
 class UserRegisterRequest(BaseModel):
-    user_name: str
-    user_surname: str
-    user_mail: NormalizedEmail
+    user_name: str = Field(max_length=USER_NAME_MAX_LENGTH)
+    user_surname: str = Field(max_length=USER_SURNAME_MAX_LENGTH)
+    user_mail: RegistrationEmail
     user_password: RegistrationPassword
 
 
@@ -45,8 +48,14 @@ class ReceiptListParams(BaseModel):
     page_size: int = Field(default=20, ge=1, le=100)
     date_from: date | None = None
     date_to: date | None = None
+    timezone: str = Field(default="UTC", min_length=1, max_length=100)
     store_name: str | None = Field(default=None, min_length=1, max_length=100)
     receipt_status: ReceiptReviewStatus | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return validate_timezone_name(value)
 
     @model_validator(mode="after")
     def validate_date_range(self) -> Self:

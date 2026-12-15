@@ -5,7 +5,13 @@ import { CalculatorIcon, CheckIcon, PlusIcon, TrashIcon } from '@phosphor-icons/
 import { apiJson, apiRequest } from '../api/client'
 import type { Category, ReceiptDetail, ReceiptItem } from '../api/types'
 import { useQuery } from '@tanstack/react-query'
-import { decimal, lineTotal, localDateTime, omskToIso } from '../lib/format'
+import {
+  browserTimezone,
+  decimal,
+  lineTotal,
+  localDateTime,
+  localDateTimeToIso,
+} from '../lib/format'
 import { ErrorNotice } from './Feedback'
 
 type Shared = { refresh: () => Promise<void>; onDirty: (key: string, dirty: boolean) => void }
@@ -47,7 +53,7 @@ export function ReceiptMetadata({
       const payload: Record<string, unknown> = {}
       if (store.trim() !== (receipt.store_name ?? '')) payload.store_name = store.trim()
       if (date !== localDateTime(receipt.purchase_datetime))
-        payload.purchase_datetime = omskToIso(date)
+        payload.purchase_datetime = localDateTimeToIso(date)
       if (amount !== receipt.total_amount) payload.total_amount = amount
       if (Object.keys(payload).length)
         await apiJson(`/api/receipts/${receipt.receipt_id}`, 'PATCH', payload)
@@ -64,7 +70,7 @@ export function ReceiptMetadata({
     <form onSubmit={save} className="surface metadata-form">
       <div className="section-header">
         <h2>Данные чека</h2>
-        <span className="muted">Время Омска, UTC+6</span>
+        <span className="muted">Часовой пояс браузера — {browserTimezone()}</span>
       </div>
       <fieldset disabled={busy} className="metadata-grid">
         <label>

@@ -71,6 +71,7 @@ def receipt_fixture():
 class Api:
     def __init__(self, signed_in=False):
         self.signed_in = signed_in
+        self.email_taken = False
         self.receipt = receipt_fixture()
         self.user = copy.deepcopy(USER)
         self.empty = False
@@ -138,7 +139,10 @@ class Api:
                     },
                 )
         elif path == "/api/register_user":
-            reply(self.user, 201)
+            if self.email_taken:
+                reply({"detail": "User with this email already exists"}, 409)
+            else:
+                reply(self.user, 201)
         elif path == "/api/logout":
             self.signed_in = False
             reply(status=204, extra={"Set-Cookie": "session_id=; Path=/; Max-Age=0"})
@@ -346,7 +350,7 @@ class Api:
                     "period_end": "2026-10-31",
                     "created_at": "2026-10-21T10:30:00Z",
                     "model_name": "qwen3.5:4b",
-                    "timezone": "Asia/Omsk",
+                    "timezone": body["timezone"],
                     "input_data": {
                         "current": {"total_amount": "8274.60", "purchase_count": 12},
                         "previous": {"total_amount": "7751.50"},
@@ -402,16 +406,68 @@ def no_overflow(page):
     )
 
 
+def check_registration(browser, base_url):
+    context = browser.new_context()
+    api = Api()
+    api.email_taken = True
+    context.route(re.compile(r"^https?://[^/]+/api/"), api.handle)
+    page = context.new_page()
+    page.goto(base_url + "/login")
+    page.get_by_role("button", name="Создать аккаунт", exact=True).click()
+    form = page.get_by_role("form", name="Регистрация")
+    name = form.get_by_label("Имя", exact=True)
+    surname = form.get_by_label("Фамилия", exact=True)
+    email = form.get_by_label("Электронная почта")
+    submit = form.get_by_role("button", name="Создать аккаунт")
+    max_email = f"{'a' * 64}@{'b' * 63}.{'c' * 63}.{'d' * 57}.com"
+
+    form.locator('input[name="password"]').fill("valid-password-123")
+    for field, value in [(name, "𐐀" * 50), (surname, "Я" * 100), (email, max_email)]:
+        field.fill(value)
+
+    for field, value, limit in [
+        (name, "𐐀" * 51, 50),
+        (surname, "Я" * 101, 100),
+        (email, max_email.replace(".com", ".info"), 254),
+    ]:
+        valid_value = field.input_value()
+        field.fill(value)
+        submit.click()
+        expect(form.get_by_role("alert")).to_contain_text(f"{limit} символов")
+        field.fill(valid_value)
+
+    assert not any(path == "/api/register_user" for _, path, _, _ in api.calls)
+    submit.click()
+    expect(form.get_by_role("alert")).to_contain_text(
+        "Этот адрес электронной почты уже зарегистрирован."
+    )
+    (registration,) = [
+        body for _, path, body, _ in api.calls if path == "/api/register_user"
+    ]
+    assert registration["user_mail"] == max_email
+    assert len(registration["user_name"]) == 50
+    assert len(registration["user_surname"]) == 100
+    context.close()
+
+
 def run(base_url):
     ARTIFACTS.mkdir(exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True, args=["--host-resolver-rules=MAP localhost 127.0.0.1"]
         )
-        checks = 0
-        for width, theme in [(1440, "light"), (390, "light"), (320, "dark")]:
+        check_registration(browser, base_url)
+        print("PASS registration limits and duplicate email", flush=True)
+        checks = 1
+        for width, theme, timezone, local_time in [
+            (1440, "light", "Asia/Omsk", "15:45"),
+            (390, "light", "Europe/Berlin", "11:45"),
+            (320, "dark", "America/New_York", "05:45"),
+        ]:
             context = browser.new_context(
-                viewport={"width": width, "height": 960}, color_scheme=theme
+                viewport={"width": width, "height": 960},
+                color_scheme=theme,
+                timezone_id=timezone,
             )
             api = Api()
             context.route(re.compile(r"^https?://[^/]+/api/"), api.handle)
@@ -445,6 +501,9 @@ def run(base_url):
             )
             page.reload()
             expect(page.get_by_role("heading", name="Данные чека")).to_be_visible()
+            expect(page.locator("input[type=datetime-local]")).to_have_value(
+                f"2026-10-21T{local_time}"
+            )
             page.wait_for_load_state("networkidle")
             no_overflow(page)
             page.screenshot(
@@ -552,6 +611,17 @@ def run(base_url):
             ).to_have_count(0)
             page.get_by_role("link", name="Чеки", exact=True).click()
             expect(page.locator(".receipt-row")).to_have_count(1)
+            with page.expect_response(
+                lambda response: (
+                    urlsplit(response.url).path == "/api/receipts"
+                    and "date_from" in parse_qs(urlsplit(response.url).query)
+                )
+            ) as filtered:
+                page.get_by_label("Дата покупки").fill("2026-10-21")
+            filters = parse_qs(urlsplit(filtered.value.url).query)
+            assert filters["date_from"] == filters["date_to"] == ["2026-10-21"]
+            assert filters["timezone"] == [timezone]
+            page.get_by_label("Дата покупки").fill("")
             page.get_by_label("Статус", exact=True).select_option("confirmed")
             expect(page.get_by_role("heading", name="Чеки не найдены")).to_be_visible()
             page.get_by_role("button", name="Сбросить фильтры").click()
@@ -584,7 +654,7 @@ def run(base_url):
                 == 2
             )
             assert any(
-                call[3].get("timezone") == ["Asia/Omsk"]
+                call[3].get("timezone") == [timezone]
                 for call in api.calls
                 if call[1] == "/api/analytics/summary"
             )

@@ -10,7 +10,7 @@ import {
 } from '@phosphor-icons/react'
 import { apiJson, apiRequest } from '../api/client'
 import type { Page, Report, ReportSummary } from '../api/types'
-import { TIMEZONE, dateTime, money, monthNow } from '../lib/format'
+import { browserTimezone, dateTime, money, monthNow } from '../lib/format'
 import { Empty, ErrorNotice, Loading } from '../components/Feedback'
 import { Pagination } from '../components/Pagination'
 
@@ -37,7 +37,7 @@ function ReportsList() {
     mutationFn: () =>
       apiJson<Report>('/api/llm/reports/monthly', 'POST', {
         month: month + '-01',
-        timezone: TIMEZONE,
+        timezone: browserTimezone(),
       }),
     onSuccess: (report) => {
       client.setQueryData(['report', report.report_id], report)

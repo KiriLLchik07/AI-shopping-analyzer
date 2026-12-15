@@ -142,7 +142,9 @@ def run():
         browser = p.chromium.launch(
             headless=True, args=["--host-resolver-rules=MAP localhost 127.0.0.1"]
         )
-        context = browser.new_context(viewport={"width": 1440, "height": 960})
+        context = browser.new_context(
+            viewport={"width": 1440, "height": 960}, timezone_id="Asia/Omsk"
+        )
         page = context.new_page()
         errors = []
         api_responses = []

@@ -7,6 +7,10 @@ import { useAuth } from '../auth/AuthProvider'
 import { ApiError, apiJson } from '../api/client'
 import { ErrorNotice } from '../components/Feedback'
 
+const NAME_MAX_LENGTH = 50
+const SURNAME_MAX_LENGTH = 100
+const EMAIL_MAX_LENGTH = 254
+
 export function LoginPage() {
   const { user, login } = useAuth()
   const location = useLocation()
@@ -24,19 +28,40 @@ export function LoginPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
+    const email = String(data.get('email')).trim()
+    const name = String(data.get('name') ?? '')
+    const surname = String(data.get('surname') ?? '')
+    if (register) {
+      if ([...name].length > NAME_MAX_LENGTH) {
+        setError(`Имя должно содержать не более ${NAME_MAX_LENGTH} символов.`)
+        return
+      }
+      if ([...surname].length > SURNAME_MAX_LENGTH) {
+        setError(`Фамилия должна содержать не более ${SURNAME_MAX_LENGTH} символов.`)
+        return
+      }
+      if (email.length > EMAIL_MAX_LENGTH) {
+        setError(`Адрес электронной почты должен содержать не более ${EMAIL_MAX_LENGTH} символов.`)
+        return
+      }
+    }
     setBusy(true)
     setError(null)
     try {
       if (register)
         await apiJson('/api/register_user', 'POST', {
-          user_name: data.get('name'),
-          user_surname: data.get('surname'),
-          user_mail: data.get('email'),
+          user_name: name,
+          user_surname: surname,
+          user_mail: email,
           user_password: data.get('password'),
         })
-      await login(String(data.get('email')), String(data.get('password')))
+      await login(email, String(data.get('password')))
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? 'Неверная почта или пароль.' : e)
+      if (register && e instanceof ApiError && e.status === 409) {
+        setError('Этот адрес электронной почты уже зарегистрирован.')
+      } else {
+        setError(e instanceof ApiError && e.status === 401 ? 'Неверная почта или пароль.' : e)
+      }
     } finally {
       setBusy(false)
     }
@@ -77,11 +102,11 @@ export function LoginPage() {
                 <div className="form-grid">
                   <label>
                     Имя
-                    <input name="name" autoComplete="given-name" required maxLength={100} />
+                    <input name="name" autoComplete="given-name" required />
                   </label>
                   <label>
                     Фамилия
-                    <input name="surname" autoComplete="family-name" required maxLength={100} />
+                    <input name="surname" autoComplete="family-name" required />
                   </label>
                 </div>
               )}

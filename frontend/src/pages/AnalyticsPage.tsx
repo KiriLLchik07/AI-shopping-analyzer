@@ -13,7 +13,7 @@ import type {
   Summary,
   TrendPoint,
 } from '../api/types'
-import { TIMEZONE, money, shortDate } from '../lib/format'
+import { browserTimezone, money, shortDate } from '../lib/format'
 import { Empty, ErrorNotice, Loading } from '../components/Feedback'
 
 const presets = [
@@ -40,7 +40,8 @@ export function AnalyticsPage() {
     setTo(appliedTo)
     setValidation('')
   }, [preset, appliedFrom, appliedTo])
-  const base = new URLSearchParams({ period: preset, timezone: TIMEZONE })
+  const timezone = browserTimezone()
+  const base = new URLSearchParams({ period: preset, timezone })
   if (preset === 'custom') {
     base.set('date_from', params.get('date_from') || '')
     base.set('date_to', params.get('date_to') || '')
@@ -84,11 +85,14 @@ export function AnalyticsPage() {
     ],
   })
   const comparison = useQuery({
-    queryKey: ['analytics', 'comparison'],
+    queryKey: ['analytics', 'comparison', timezone],
     queryFn: ({ signal }) =>
-      apiRequest<MonthComparison>(`/api/analytics/month-comparison?timezone=${TIMEZONE}`, {
-        signal,
-      }),
+      apiRequest<MonthComparison>(
+        `/api/analytics/month-comparison?${new URLSearchParams({ timezone })}`,
+        {
+          signal,
+        },
+      ),
   })
   function apply(event: FormEvent) {
     event.preventDefault()
@@ -125,7 +129,7 @@ export function AnalyticsPage() {
       <header className="page-header">
         <div>
           <h1>Расходы без догадок</h1>
-          <p>Только подтверждённые покупки. Часовой пояс: Омск.</p>
+          <p>Только подтверждённые покупки. Часовой пояс браузера — {timezone}.</p>
         </div>
         <Button asChild variant="soft">
           <Link to="/reports">

@@ -124,3 +124,31 @@ def test_upgrade_from_v010_preserves_receipt_data(migration_database, has_date):
         assert item.receipt_id == receipt_id
         assert item.raw_name == "Молоко"
         assert item.total_price == Decimal("100.00")
+
+
+def test_registration_migration_preserves_existing_user(migration_database):
+    config, migration_engine = migration_database
+    command.upgrade(config, "49c82d7fa206")
+    old_user_id = uuid4()
+    insert_user = text("""
+        INSERT INTO users
+            (user_id, user_name, user_surname, user_mail, user_password_hash)
+        VALUES (:user_id, 'Test', 'User', :email, 'test-hash')
+    """)
+    with migration_engine.begin() as connection:
+        connection.execute(
+            insert_user, {"user_id": old_user_id, "email": "legacy@example.com"}
+        )
+
+    command.upgrade(config, "head")
+
+    long_email = f"{'a' * 64}@{'b' * 63}.{'c' * 63}.{'d' * 57}.com"
+    with migration_engine.begin() as connection:
+        assert (
+            connection.scalar(
+                text("SELECT user_mail FROM users WHERE user_id = :user_id"),
+                {"user_id": old_user_id},
+            )
+            == "legacy@example.com"
+        )
+        connection.execute(insert_user, {"user_id": uuid4(), "email": long_email})

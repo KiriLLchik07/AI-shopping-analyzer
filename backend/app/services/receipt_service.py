@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime, time, timedelta, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
@@ -53,21 +54,26 @@ class ReceiptService:
     ) -> tuple[list[Receipt], int]:
         offset = (params.page - 1) * params.page_size
 
-        date_from = (
-            datetime.combine(params.date_from, time.min, timezone.utc)
-            if params.date_from
-            else None
-        )
-
-        date_to = (
-            datetime.combine(
-                params.date_to + timedelta(days=1),
-                time.min,
-                timezone.utc,
+        zone = ZoneInfo(params.timezone)
+        try:
+            date_from = (
+                datetime.combine(params.date_from, time.min, zone).astimezone(
+                    timezone.utc
+                )
+                if params.date_from
+                else None
             )
-            if params.date_to
-            else None
-        )
+            date_to = (
+                datetime.combine(
+                    params.date_to + timedelta(days=1), time.min, zone
+                ).astimezone(timezone.utc)
+                if params.date_to
+                else None
+            )
+        except OverflowError as error:
+            raise BusinessRuleError(
+                "Границы периода выходят за допустимый диапазон."
+            ) from error
 
         filters = {
             "date_from": date_from,
