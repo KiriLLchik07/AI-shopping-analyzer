@@ -1,3 +1,5 @@
+from psycopg.errors import UniqueViolation
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.core.exceptions import (
@@ -42,11 +44,20 @@ class AuthService:
             raise EmailAlreadyExistsError
 
         hashed_password = hash_password(payload.user_password)
-        user = self.repository.register_user(
-            payload,
-            password_hash=hashed_password,
-        )
-        self.db_session.commit()
+        try:
+            user = self.repository.register_user(
+                payload,
+                password_hash=hashed_password,
+            )
+            self.db_session.commit()
+        except IntegrityError as error:
+            self.db_session.rollback()
+            if (
+                isinstance(error.orig, UniqueViolation)
+                and error.orig.diag.constraint_name == "ix_users_user_mail"
+            ):
+                raise EmailAlreadyExistsError from error
+            raise
 
         return user
 

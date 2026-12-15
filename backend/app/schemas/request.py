@@ -12,11 +12,13 @@ from pydantic import (
     model_validator,
 )
 
+from backend.app.core.registration import USER_NAME_MAX_LENGTH, USER_SURNAME_MAX_LENGTH
 from backend.app.models.enums import ReceiptReviewStatus
 from backend.app.schemas.items import ItemAmount, ItemQuantity
 from backend.app.schemas.validation import (
     LoginPassword,
     NormalizedEmail,
+    RegistrationEmail,
     RegistrationPassword,
     validate_timezone_name,
 )
@@ -28,9 +30,9 @@ class UserLoginRequest(BaseModel):
 
 
 class UserRegisterRequest(BaseModel):
-    user_name: str
-    user_surname: str
-    user_mail: NormalizedEmail
+    user_name: str = Field(max_length=USER_NAME_MAX_LENGTH)
+    user_surname: str = Field(max_length=USER_SURNAME_MAX_LENGTH)
+    user_mail: RegistrationEmail
     user_password: RegistrationPassword
 
 
