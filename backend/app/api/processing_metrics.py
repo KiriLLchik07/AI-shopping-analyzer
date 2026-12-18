@@ -8,7 +8,7 @@ from redis.exceptions import RedisError
 
 from backend.app.core.config import metrics_settings
 from backend.app.schemas.processing_metrics import ProcessingMetricsResponse
-from backend.app.services.processing_metrics_service import processing_metrics
+from backend.app.services.infra.processing_metrics_service import processing_metrics
 
 router = APIRouter()
 bearer = HTTPBearer(auto_error=False)

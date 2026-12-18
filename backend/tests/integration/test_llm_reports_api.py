@@ -29,9 +29,9 @@ from backend.app.models import Category, LlmReport, Receipt, ReceiptItem, User, 
 from backend.app.models.enums import ReceiptReviewStatus
 from backend.app.repositories.llm_report_repository import LlmReportRepository
 from backend.app.schemas.llm_report import MonthlyReportResult
-from backend.app.services.llm_report_data_service import LlmReportDataService
-from backend.app.services.llm_report_queue import LlmReportQueue
-from backend.app.services.session_service import create_session
+from backend.app.services.auth.session_service import create_session
+from backend.app.services.reports.llm_report_data_service import LlmReportDataService
+from backend.app.services.reports.llm_report_queue import LlmReportQueue
 from backend.app.workers.llm_report_worker import process_next_report
 
 pytestmark = pytest.mark.integration

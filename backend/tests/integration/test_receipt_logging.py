@@ -18,7 +18,7 @@ from backend.app.models import Receipt, User
 from backend.app.models.enums import ProcessingStatus
 from backend.app.schemas.processing import ReceiptProcessingResult
 from backend.app.schemas.request import ReceiptItemCreateRequest
-from backend.app.services.receipt_pipeline import ReceiptPipeline
+from backend.app.services.receipt.receipt_pipeline import ReceiptPipeline
 from backend.app.workers import jobs
 from backend.app.workers.queue import (
     dispatch_queue,

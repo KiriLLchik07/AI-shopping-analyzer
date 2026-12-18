@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from backend.app.schemas.ocr import OcrResult
-from backend.app.services.receipt_pipeline import UnconfiguredReceiptPipeline
+from backend.app.services.receipt.receipt_pipeline import UnconfiguredReceiptPipeline
 
 
 def ocr_result(parts, overall=0.01):

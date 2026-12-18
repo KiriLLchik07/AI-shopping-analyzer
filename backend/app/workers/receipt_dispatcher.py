@@ -16,7 +16,7 @@ from backend.app.core.logging import configure_logging, log_context
 from backend.app.db.session import SessionLocal
 from backend.app.models.enums import RUNNING_PROCESSING_STATUSES, ProcessingStatus
 from backend.app.models.receipt import Receipt
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.receipt.receipt_processing_service import (
     PROCESSING_TIMEOUT_SECONDS,
     RECOVERY_GRACE_SECONDS,
     record_processing_failure,

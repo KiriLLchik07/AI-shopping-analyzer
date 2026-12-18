@@ -11,7 +11,7 @@ from backend.app.db.base import Base
 from backend.app.db.session import SessionLocal, engine
 from backend.app.main import app
 from backend.app.models import Category
-from backend.app.services.session_service import redis_client
+from backend.app.services.auth.session_service import redis_client
 
 RUN_INTEGRATION_TESTS = os.getenv("RUN_INTEGRATION_TESTS") == "1"
 

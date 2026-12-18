@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from backend.app.parsing.receipt_parser import ReceiptParser
-from backend.app.services.receipt_pipeline import UnconfiguredReceiptPipeline
+from backend.app.services.receipt.receipt_pipeline import UnconfiguredReceiptPipeline
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,9 @@ from rq.exceptions import DuplicateJobError
 
 from backend.app.core.config import setting
 from backend.app.core.logging import log_context, normalize_correlation_id
-from backend.app.services.receipt_processing_service import PROCESSING_TIMEOUT_SECONDS
+from backend.app.services.receipt.receipt_processing_service import (
+    PROCESSING_TIMEOUT_SECONDS,
+)
 
 logger = logging.getLogger(__name__)
 

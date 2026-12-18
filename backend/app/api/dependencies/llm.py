@@ -1,6 +1,6 @@
 from backend.app.db.session import SessionLocal
-from backend.app.services.llm_report_queue import LlmReportQueue
-from backend.app.services.llm_report_read_service import LlmReportReadService
+from backend.app.services.reports.llm_report_queue import LlmReportQueue
+from backend.app.services.reports.llm_report_read_service import LlmReportReadService
 
 
 def get_llm_report_queue() -> LlmReportQueue:

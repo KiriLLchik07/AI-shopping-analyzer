@@ -28,11 +28,11 @@ from backend.app.schemas.processing import (
     ReceiptProcessingResult,
 )
 from backend.app.schemas.request import ReceiptItemCreateRequest
-from backend.app.services.receipt_pipeline import (
+from backend.app.services.receipt.receipt_pipeline import (
     ReceiptPipeline,
     UnconfiguredReceiptPipeline,
 )
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.receipt.receipt_processing_service import (
     ReceiptProcessingService,
     SaveProcessingOutcome,
 )
@@ -993,7 +993,7 @@ def test_late_error_does_not_overwrite_saved_result(receipt_id):
 def test_error_and_status_roll_back_together(receipt_id, monkeypatch):
     service = ReceiptProcessingService(SessionLocal)
     assert service.start_processing(receipt_id) is not None
-    from backend.app.services import receipt_processing_service
+    from backend.app.services.receipt import receipt_processing_service
 
     original = receipt_processing_service.record_processing_failure
 

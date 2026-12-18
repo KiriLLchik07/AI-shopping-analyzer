@@ -8,7 +8,9 @@ from backend.app.core.config import AnalyticsSettings
 from backend.app.repositories.llm_report_data_repository import LlmReportDataRepository
 from backend.app.schemas.analytics import AnalyticsPeriodParams
 from backend.app.schemas.llm_report import MonthlyReportData, MonthlyReportParams
-from backend.app.services.analytics_period_service import resolve_analytics_period
+from backend.app.services.analytics.analytics_period_service import (
+    resolve_analytics_period,
+)
 
 
 class LlmReportDataService:

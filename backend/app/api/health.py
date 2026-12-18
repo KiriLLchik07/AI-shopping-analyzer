@@ -7,7 +7,7 @@ from backend.app.schemas.response import (
     HealthReadyResponse,
     HealthServicesResponse,
 )
-from backend.app.services.health_service import HealthService
+from backend.app.services.infra.health_service import HealthService
 from backend.app.storage.factory import get_object_storage
 from backend.app.storage.interface import ObjectStorage
 

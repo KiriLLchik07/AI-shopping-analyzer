@@ -16,12 +16,12 @@ from backend.app.parsing.receipt_parser import ReceiptParser
 from backend.app.schemas.ocr import OcrFragment, OcrResult
 from backend.app.schemas.processing import ReceiptProcessingResult
 from backend.app.schemas.request import ReceiptItemCreateRequest, ReceiptUpdateRequest
-from backend.app.services.receipt_pipeline import UnconfiguredReceiptPipeline
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.receipt.receipt_pipeline import UnconfiguredReceiptPipeline
+from backend.app.services.receipt.receipt_processing_service import (
     ReceiptProcessingService,
     SaveProcessingOutcome,
 )
-from backend.app.services.receipt_service import ReceiptService
+from backend.app.services.receipt.receipt_service import ReceiptService
 from backend.app.workers import jobs
 from backend.app.workers.receipt_dispatcher import advance_due_receipt
 

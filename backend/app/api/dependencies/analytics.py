@@ -9,7 +9,7 @@ from backend.app.schemas.analytics import (
     MonthComparisonPeriods,
     ResolvedAnalyticsPeriod,
 )
-from backend.app.services.analytics_period_service import (
+from backend.app.services.analytics.analytics_period_service import (
     resolve_analytics_period,
     resolve_month_comparison_periods,
 )

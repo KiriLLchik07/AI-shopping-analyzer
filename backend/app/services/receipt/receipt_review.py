@@ -8,7 +8,7 @@ from backend.app.core.exceptions import BusinessRuleError, ConflictError
 from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
 from backend.app.models.receipt import Receipt, ReceiptItem
 from backend.app.schemas.items import ReceiptItemData
-from backend.app.services.receipt_arithmetic import validate_receipt_arithmetic
+from backend.app.services.receipt.receipt_arithmetic import validate_receipt_arithmetic
 
 
 def mark_ready_for_review(receipt: Receipt) -> None:

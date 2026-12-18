@@ -13,9 +13,12 @@ from backend.app.models.enums import ProcessingStatus
 from backend.app.schemas.ocr import OcrResult
 from backend.app.schemas.processing import ReceiptProcessingInput
 from backend.app.schemas.processing_metrics import MetricOutcome, ProcessingStage
-from backend.app.services.processing_metrics_service import processing_metrics
-from backend.app.services.receipt_pipeline import ReceiptPipeline, get_receipt_pipeline
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.infra.processing_metrics_service import processing_metrics
+from backend.app.services.receipt.receipt_pipeline import (
+    ReceiptPipeline,
+    get_receipt_pipeline,
+)
+from backend.app.services.receipt.receipt_processing_service import (
     ReceiptProcessingService,
     SaveProcessingOutcome,
 )

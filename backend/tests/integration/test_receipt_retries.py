@@ -12,7 +12,7 @@ from backend.app.models import Receipt, ReceiptItem, User
 from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
 from backend.app.schemas.processing import ReceiptProcessingResult
 from backend.app.schemas.request import ReceiptItemCreateRequest
-from backend.app.services.receipt_pipeline import ReceiptPipeline
+from backend.app.services.receipt.receipt_pipeline import ReceiptPipeline
 from backend.app.workers import jobs
 from backend.app.workers.queue import queue_connection, receipt_queue
 from backend.app.workers.receipt_dispatcher import advance_due_receipt
@@ -135,7 +135,9 @@ def test_permanent_failure_does_not_retry(receipt_id, pipeline):
 
 
 def test_manual_run_keeps_spent_automatic_budget(receipt_id, pipeline):
-    from backend.app.services.receipt_processing_service import ReceiptProcessingService
+    from backend.app.services.receipt.receipt_processing_service import (
+        ReceiptProcessingService,
+    )
 
     with SessionLocal.begin() as session:
         receipt = session.get(Receipt, receipt_id)

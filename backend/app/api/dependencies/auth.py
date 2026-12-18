@@ -8,7 +8,7 @@ from backend.app.core.exceptions import InvalidSessionError, SessionRequiredErro
 from backend.app.db.session import SessionLocal, get_db
 from backend.app.models.user import User
 from backend.app.repositories.user_repository import UserRepository
-from backend.app.services.session_service import get_session_identity
+from backend.app.services.auth.session_service import get_session_identity
 
 
 def get_current_user(
