@@ -5,6 +5,8 @@ from pydantic import BaseModel, ConfigDict
 
 
 class ProcessingStage(StrEnum):
+    """Описывает этапы обработки чека, для которых собираются метрики."""
+
     PIPELINE = "pipeline"
     CLAIM = "claim"
     SETUP = "setup"
@@ -17,6 +19,8 @@ class ProcessingStage(StrEnum):
 
 
 class MetricOutcome(StrEnum):
+    """Описывает исход измеренной попытки обработки."""
+
     SUCCESS = "success"
     ERROR = "error"
     INTERRUPTED = "interrupted"
@@ -25,10 +29,14 @@ class MetricOutcome(StrEnum):
 
 
 class ProcessingObservation(BaseModel):
+    """Описывает изменяемый исход одного замера обработки чека."""
+
     outcome: MetricOutcome = MetricOutcome.SUCCESS
 
 
 class StageMetrics(BaseModel):
+    """Описывает число попыток, долю ошибок и среднюю длительность этапа."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
     attempts: int
     success: int
@@ -44,6 +52,8 @@ class StageMetrics(BaseModel):
 
 
 class ProcessingMetricsResponse(BaseModel):
+    """Описывает суточные метрики обработки чеков и правила их подсчёта."""
+
     day: date
     timezone: str = "UTC"
     retention_days: int

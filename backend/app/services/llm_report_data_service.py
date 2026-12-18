@@ -12,15 +12,19 @@ from backend.app.services.analytics_period_service import resolve_analytics_peri
 
 
 class LlmReportDataService:
+    """Подготавливает согласованный снимок данных покупок для отчёта."""
+
     def __init__(
         self, session_factory: sessionmaker[Session], settings: AnalyticsSettings
     ) -> None:
+        """Сохраняет фабрику сессий и настройки периодов аналитики."""
         self.session_factory = session_factory
         self.settings = settings
 
     def build_monthly(
         self, user_id: UUID, params: MonthlyReportParams
     ) -> MonthlyReportData:
+        """Собирает агрегаты выбранного и предыдущего месяцев в одной транзакции."""
         params = MonthlyReportParams.model_validate(params)
         month = params.month
         previous_end = month - timedelta(days=1)

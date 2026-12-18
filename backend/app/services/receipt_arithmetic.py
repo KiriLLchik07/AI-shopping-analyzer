@@ -11,6 +11,7 @@ def validate_receipt_arithmetic(
     *,
     tolerance: Decimal,
 ) -> None:
+    """Проверяет расчёт сумм позиций и их соответствие итогу чека."""
     if not tolerance.is_finite() or tolerance < 0:
         raise ValueError("Totals tolerance must be finite and non-negative")
     if total_amount is None or not total_amount.is_finite() or total_amount <= 0:

@@ -50,7 +50,6 @@ async def unhandled_exception_handler(
     )
 
     headers = {"X-Correlation-ID": correlation_id}
-    # Unhandled errors are returned outside the application's middleware stack.
     origin = request.headers.get("origin")
     if origin in cors_settings.allow_origins:
         headers.update(

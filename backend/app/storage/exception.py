@@ -1,2 +1,2 @@
 class ObjectStorageError(Exception):
-    pass
+    """Описывает сбой операции с объектным хранилищем."""

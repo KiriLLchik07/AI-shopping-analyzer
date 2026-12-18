@@ -25,6 +25,7 @@ def normalize_correlation_id(
     value: object,
     fallback: str | None = None,
 ) -> str:
+    """Нормализует UUID или возвращает резервный либо новый идентификатор."""
     if isinstance(value, str) and len(value) <= 36:
         try:
             return str(UUID(value))
@@ -35,6 +36,7 @@ def normalize_correlation_id(
 
 
 def get_correlation_id() -> str | None:
+    """Возвращает идентификатор корреляции из текущего контекста логирования."""
     context = _log_context.get() or {}
     value = context.get("correlation_id")
 
@@ -46,6 +48,7 @@ def get_correlation_id() -> str | None:
 
 @contextmanager
 def log_context(**values: LogValue) -> Generator[None, None, None]:
+    """Дополняет контекст логирования на время выполнения блока."""
     previous = _log_context.get() or {}
     token = _log_context.set({**previous, **values})
 
@@ -56,7 +59,10 @@ def log_context(**values: LogValue) -> Generator[None, None, None]:
 
 
 class LogContextFilter(logging.Filter):
+    """Дополняет записи журнала полями контекста."""
+
     def filter(self, record: logging.LogRecord) -> bool:
+        """Заполняет отсутствующие поля записи значениями контекста или дефисами."""
         context = _log_context.get() or {}
 
         for field in LOG_FIELDS:
@@ -67,10 +73,13 @@ class LogContextFilter(logging.Filter):
 
 
 class UTCFormatter(logging.Formatter):
+    """Форматирует время в записях журнала в UTC."""
+
     converter = time.gmtime
 
 
 def configure_logging() -> None:
+    """Настраивает вывод журналов приложения, Uvicorn и RQ в консоль."""
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.INFO)
 

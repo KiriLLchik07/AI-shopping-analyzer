@@ -12,10 +12,14 @@ from backend.app.schemas.llm_report import (
 
 
 class LlmReportRepository:
+    """Читает и сохраняет отчёты о покупках в базе данных."""
+
     def __init__(self, session: Session) -> None:
+        """Сохраняет сессию для чтения и записи отчётов."""
         self.session = session
 
     def get_for_user(self, user_id: UUID, report_id: UUID) -> LlmReport | None:
+        """Ищет отчёт по идентификатору и проверяет его принадлежность пользователю."""
         return self.session.scalar(
             select(LlmReport).where(
                 LlmReport.user_id == user_id, LlmReport.report_id == report_id
@@ -23,6 +27,7 @@ class LlmReportRepository:
         )
 
     def count_for_user(self, user_id: UUID) -> int:
+        """Подсчитывает сохранённые отчёты пользователя."""
         return self.session.scalar(
             select(func.count())
             .select_from(LlmReport)
@@ -30,6 +35,7 @@ class LlmReportRepository:
         )
 
     def list_for_user(self, user_id: UUID, limit: int, offset: int):
+        """Возвращает метаданные страницы отчётов, начиная с последних."""
         return (
             self.session.execute(
                 select(
@@ -53,6 +59,7 @@ class LlmReportRepository:
         )
 
     def lock_owner(self, user_id: UUID) -> bool:
+        """Блокирует строку владельца отчёта в режиме FOR KEY SHARE."""
         owner = self.session.scalar(
             select(User.user_id)
             .where(User.user_id == user_id)
@@ -68,6 +75,7 @@ class LlmReportRepository:
         provider: LlmProviderInfo,
         prompt_version: str,
     ) -> LlmReport:
+        """Сохраняет отчёт, исходные агрегаты и сведения о модели в текущей транзакции."""
         report = LlmReport(
             user_id=user_id,
             period_start=data.current.date_from,

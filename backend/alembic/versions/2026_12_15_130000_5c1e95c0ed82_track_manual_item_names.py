@@ -1,3 +1,6 @@
+# Добавляет признак ручного изменения нормализованного названия
+# товарной позиции.
+
 import sqlalchemy as sa
 from alembic import op
 

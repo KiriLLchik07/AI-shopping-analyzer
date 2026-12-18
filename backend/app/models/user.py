@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
 
 class User(Base):
+    """Хранит профиль пользователя, хеш пароля и версию сессий."""
+
     __tablename__ = "users"
 
     user_id: Mapped[UUID] = mapped_column(

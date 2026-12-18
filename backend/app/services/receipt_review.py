@@ -12,11 +12,13 @@ from backend.app.services.receipt_arithmetic import validate_receipt_arithmetic
 
 
 def mark_ready_for_review(receipt: Receipt) -> None:
+    """Переводит чек на проверку и убирает дату подтверждения."""
     receipt.receipt_status = ReceiptReviewStatus.NEEDS_REVIEW
     receipt.confirmed_at = None
 
 
 def invalidate_confirmation(receipt: Receipt) -> None:
+    """Сбрасывает дату подтверждения и возвращает подтверждённый чек на проверку."""
     if receipt.receipt_status == ReceiptReviewStatus.CONFIRMED:
         mark_ready_for_review(receipt)
     else:
@@ -24,6 +26,7 @@ def invalidate_confirmation(receipt: Receipt) -> None:
 
 
 def apply_metadata_edit(receipt: Receipt, changes: Mapping[str, object]) -> None:
+    """Применяет правки реквизитов и запоминает поля, изменённые вручную."""
     for field, value in changes.items():
         setattr(receipt, field, value)
     receipt.manually_updated_fields = sorted(
@@ -33,11 +36,13 @@ def apply_metadata_edit(receipt: Receipt, changes: Mapping[str, object]) -> None
 
 
 def record_item_edit(receipt: Receipt) -> None:
+    """Повышает ревизию позиций и сбрасывает подтверждение чека."""
     receipt.items_revision += 1
     invalidate_confirmation(receipt)
 
 
 def begin_manual_review(receipt: Receipt) -> bool:
+    """Переводит черновик с окончательным сбоем OCR на ручную проверку."""
     if (
         receipt.processing_status != ProcessingStatus.FAILED
         or receipt.receipt_status
@@ -58,6 +63,7 @@ def confirm(
     receipt: Receipt,
     load_items: Callable[[], Sequence[ReceiptItem]],
 ) -> None:
+    """Подтверждает чек после проверки даты покупки, позиций и итоговой суммы."""
     if receipt.receipt_status not in {
         ReceiptReviewStatus.NEEDS_REVIEW,
         ReceiptReviewStatus.CONFIRMED,

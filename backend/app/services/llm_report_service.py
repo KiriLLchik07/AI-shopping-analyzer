@@ -28,12 +28,15 @@ logger = logging.getLogger(__name__)
 
 
 class LlmReportService:
+    """Генерирует и сохраняет месячные отчёты о покупках."""
+
     def __init__(
         self,
         session_factory: sessionmaker[Session],
         provider: LlmProvider,
         settings: AnalyticsSettings,
     ) -> None:
+        """Сохраняет провайдер и фабрику сессий и создаёт сервис подготовки данных."""
         self.session_factory = session_factory
         self.provider = provider
         self.data_service = LlmReportDataService(session_factory, settings)
@@ -41,6 +44,11 @@ class LlmReportService:
     def create_monthly(
         self, user_id: UUID, params: MonthlyReportParams, *, job_id: UUID
     ) -> LlmReportResponse:
+        """
+        Генерирует месячный отчёт по данным пользователя.
+
+        Сохраняет отчёт и завершает задачу в одной транзакции.
+        """
         try:
             provider_info = LlmProviderInfo(
                 provider_name=self.provider.provider_name,

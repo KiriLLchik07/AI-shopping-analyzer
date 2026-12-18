@@ -29,6 +29,7 @@ def process_receipt(
     receipt_id: str,
     processing_version: int = 1,
 ) -> None:
+    """Запускает задачу обработки чека с контекстом журнала и общим замером."""
     job = get_current_job()
 
     if job is not None:
@@ -55,6 +56,12 @@ def _process_receipt(
     receipt_id: str,
     processing_version: int,
 ) -> MetricOutcome:
+    """
+    Выполняет актуальную попытку обработки и сохраняет итог разбора.
+
+    Возобновляет разбор с сохранённого OCR при его наличии. При сбое
+    фиксирует ошибку и учитывает возможность повторной попытки.
+    """
     parsed_receipt_id = UUID(receipt_id)
     service = ReceiptProcessingService(SessionLocal)
 
@@ -132,6 +139,7 @@ def _recognize_receipt(
     service: ReceiptProcessingService,
     processing_version: int,
 ) -> OcrResult | None:
+    """Подготавливает фото и сохраняет OCR, пока попытка остаётся актуальной."""
     logger.info("Receipt preprocessing started")
     with processing_metrics.measure(ProcessingStage.PREPROCESSING):
         preprocessed = pipeline.preprocess_with_metadata(source)

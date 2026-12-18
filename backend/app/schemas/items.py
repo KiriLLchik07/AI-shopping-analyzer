@@ -14,6 +14,8 @@ ItemAmount = Annotated[
 
 
 class ReceiptItemData(BaseModel):
+    """Описывает данные позиции чека для создания или сохранения."""
+
     model_config = ConfigDict(extra="forbid", frozen=True, from_attributes=True)
 
     raw_name: str = Field(min_length=1, max_length=256)

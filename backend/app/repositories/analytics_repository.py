@@ -18,11 +18,15 @@ ZERO = Decimal("0.00")
 
 
 class AnalyticsRepository:
+    """Вычисляет агрегаты по подтверждённым покупкам пользователя."""
+
     def __init__(self, session: Session) -> None:
+        """Сохраняет сессию для запросов аналитики."""
         self.session = session
 
     @staticmethod
     def _confirmed_filters(user_id: UUID):
+        """Формирует фильтры подтверждённых чеков пользователя."""
         return (
             Receipt.receipt_user_id == user_id,
             Receipt.receipt_status == ReceiptReviewStatus.CONFIRMED,
@@ -31,6 +35,7 @@ class AnalyticsRepository:
 
     @classmethod
     def _filters(cls, user_id: UUID, period: ResolvedAnalyticsPeriod):
+        """Добавляет к фильтрам чеков включённое начало и исключённый конец периода."""
         return (
             *cls._confirmed_filters(user_id),
             Receipt.purchase_datetime >= period.start_at,
@@ -39,11 +44,13 @@ class AnalyticsRepository:
 
     @staticmethod
     def _clean_name(column):
+        """Формирует SQL-выражение для очистки пробелов и замены пустой строки на NULL."""
         return func.nullif(
             func.btrim(func.regexp_replace(column, r"\s+", " ", "g")), ""
         )
 
     def summary(self, user_id: UUID, period: ResolvedAnalyticsPeriod):
+        """Возвращает сумму чеков и число покупок за период."""
         query = select(
             func.coalesce(func.sum(Receipt.total_amount), ZERO).label("total_amount"),
             func.count(Receipt.receipt_id).label("purchase_count"),
@@ -51,6 +58,7 @@ class AnalyticsRepository:
         return self.session.execute(query).mappings().one()
 
     def month_comparison(self, user_id: UUID, periods: MonthComparisonPeriods):
+        """Считает суммы и число покупок отдельно за каждый из двух месяцев."""
         current = and_(
             Receipt.purchase_datetime >= periods.current_start,
             Receipt.purchase_datetime < periods.current_end,
@@ -76,6 +84,7 @@ class AnalyticsRepository:
         return self.session.execute(query).mappings().one()
 
     def categories(self, user_id: UUID, period: ResolvedAnalyticsPeriod):
+        """Группирует суммы позиций и число уникальных чеков по категориям."""
         amount = func.coalesce(func.sum(ReceiptItem.total_price), ZERO).label(
             "total_amount"
         )
@@ -103,6 +112,7 @@ class AnalyticsRepository:
         limit: int,
         sort_by: ProductSort,
     ):
+        """Группирует покупки по товарам и ранжирует их по расходам или числу чеков."""
         name = func.lower(
             func.coalesce(
                 self._clean_name(ReceiptItem.normalized_name),
@@ -131,6 +141,7 @@ class AnalyticsRepository:
         return self.session.execute(query).mappings().all()
 
     def stores(self, user_id: UUID, period: ResolvedAnalyticsPeriod, limit: int):
+        """Группирует покупки по магазинам и ранжирует их по расходам."""
         name = func.lower(self._clean_name(Receipt.store_name))
         amount = func.coalesce(func.sum(Receipt.total_amount), ZERO).label(
             "total_amount"
@@ -148,6 +159,7 @@ class AnalyticsRepository:
     def trends(
         self, user_id: UUID, period: ResolvedAnalyticsPeriod, group_by: TrendGroup
     ):
+        """Группирует покупки по времени и заполняет нулями периоды без чеков."""
         local_purchase = func.timezone(period.timezone, Receipt.purchase_datetime)
         bucket = cast(func.date_trunc(group_by.value, local_purchase), Date)
         totals = (

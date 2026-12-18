@@ -30,6 +30,7 @@ dispatch_queue = Queue(
 
 
 def receipt_job_id(receipt_id: UUID, processing_version: int) -> str:
+    """Формирует стабильный идентификатор задачи по чеку и версии обработки."""
     return f"receipt-{receipt_id}-{processing_version}"
 
 
@@ -38,6 +39,7 @@ def enqueue_receipt(
     processing_version: int,
     correlation_id: str | None,
 ) -> str:
+    """Помещает уникальную задачу чека в RQ и возвращает её идентификатор."""
     job_id = receipt_job_id(receipt_id, processing_version)
     correlation_id = normalize_correlation_id(correlation_id)
     with log_context(

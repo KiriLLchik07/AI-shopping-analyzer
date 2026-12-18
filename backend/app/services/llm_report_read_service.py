@@ -20,12 +20,16 @@ logger = logging.getLogger(__name__)
 
 
 class LlmReportReadService:
+    """Читает сохранённые отчёты пользователя."""
+
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        """Сохраняет фабрику сессий для чтения отчётов."""
         self.session_factory = session_factory
 
     def list_reports(
         self, user_id: UUID, params: LlmReportListParams
     ) -> LlmReportListResponse:
+        """Возвращает страницу отчётов и подсчёт записей из одного снимка данных."""
         try:
             with self.session_factory.begin() as session:
                 session.connection(
@@ -51,6 +55,7 @@ class LlmReportReadService:
             raise LlmReportStorageUnavailableError() from None
 
     def get_report(self, user_id: UUID, report_id: UUID) -> LlmReportResponse:
+        """Возвращает полный сохранённый отчёт, принадлежащий пользователю."""
         try:
             with self.session_factory.begin() as session:
                 repository = LlmReportRepository(session)

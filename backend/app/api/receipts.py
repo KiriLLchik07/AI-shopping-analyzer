@@ -47,6 +47,7 @@ def get_receipts_with_pagination(
     user: Annotated[User, Depends(get_current_user)],
     db_session: Annotated[Session, Depends(get_db)],
 ) -> ReceiptListResponse:
+    """Возвращает страницу чеков пользователя и общее число результатов."""
     receipts, total = ReceiptService(db_session).get_receipts(
         user_id=user.user_id, params=params
     )
@@ -67,7 +68,7 @@ def get_receipt_by_id(
     db_session: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> ReceiptDetailResponse:
-
+    """Возвращает подробные данные чека текущего пользователя."""
     receipt = ReceiptService(db_session).get_receipt_by_id(receipt_id, user.user_id)
     return ReceiptDetailResponse.model_validate(receipt)
 
@@ -79,7 +80,7 @@ def update_receipt(
     db_session: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> ReceiptResponse:
-
+    """Обновляет реквизиты чека текущего пользователя."""
     receipt = ReceiptService(db_session).update_receipt(
         payload=payload, receipt_id=receipt_id, user_id=user.user_id
     )
@@ -93,6 +94,7 @@ def review_receipt_manually(
     db_session: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> ReceiptResponse:
+    """Переводит чек пользователя в режим ручной проверки."""
     receipt = ReceiptService(db_session).review_receipt_manually(
         receipt_id, user.user_id
     )
@@ -105,6 +107,7 @@ def confirm_receipt(
     db_session: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> ReceiptResponse:
+    """Подтверждает чек текущего пользователя."""
     receipt = ReceiptService(db_session).confirm_receipt(receipt_id, user.user_id)
     return ReceiptResponse.model_validate(receipt)
 
@@ -116,7 +119,7 @@ def delete_receipt(
     user: Annotated[User, Depends(get_current_user)],
     object_storage: Annotated[ObjectStorage, Depends(get_object_storage)],
 ) -> None:
-
+    """Удаляет чек пользователя и инициирует очистку его изображений."""
     ReceiptService(db_session).delete_receipt(
         receipt_id=receipt_id,
         user_id=user.user_id,
@@ -136,7 +139,7 @@ def create_receipt_item(
     db_session: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> ReceiptItemResponse:
-
+    """Добавляет позицию в чек текущего пользователя."""
     receipt_item = ReceiptService(db_session).create_receipt_item(
         payload=payload, receipt_id=receipt_id, user_id=user.user_id
     )
@@ -155,7 +158,7 @@ def update_receipt_item(
     db_session: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> ReceiptItemResponse:
-
+    """Обновляет указанную позицию в чеке текущего пользователя."""
     receipt_item = ReceiptService(db_session).update_receipt_item(
         payload=payload,
         receipt_id=receipt_id,
@@ -176,7 +179,7 @@ def delete_receipt_item(
     db_session: Annotated[Session, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> None:
-
+    """Удаляет указанную позицию из чека текущего пользователя."""
     ReceiptService(db_session).delete_receipt_item(
         receipt_id=receipt_id,
         receipt_item_id=receipt_item_id,
@@ -191,6 +194,7 @@ def upload_receipt(
     db_session: Annotated[Session, Depends(get_db)],
     object_storage: Annotated[ObjectStorage, Depends(get_object_storage)],
 ) -> ReceiptResponse:
+    """Загружает фотографию пользователя и создаёт чек для обработки."""
     service = ReceiptUploadService(
         db_session=db_session,
         object_storage=object_storage,
@@ -215,6 +219,7 @@ def get_receipt_image_url(
         Depends(get_object_storage),
     ],
 ) -> ReceiptImageUrlResponse:
+    """Возвращает временную подписанную ссылку на фотографию чека."""
     image_url = ReceiptService(db_session).get_image_url(
         receipt_id=receipt_id,
         user_id=user.user_id,
@@ -240,6 +245,7 @@ def reprocess_receipt(
     user: Annotated[User, Depends(get_current_user)],
     payload: ReceiptReprocessRequest | None = None,
 ) -> ReceiptReprocessResponse:
+    """Подготавливает повторное распознавание чека и возвращает данные задачи."""
     service = ReceiptProcessingService(SessionLocal)
 
     ticket = service.prepare_process(

@@ -14,13 +14,16 @@ from backend.app.schemas.parsing import ReceiptParsingResult
 
 
 class ReceiptProcessingRepository:
+    """Обновляет технический статус и результаты обработки чеков в базе."""
+
     def __init__(self, session: Session) -> None:
+        """Сохраняет сессию для операций обработки чеков."""
         self.session = session
 
     def get_for_update(
         self, receipt_id: UUID, user_id: UUID | None = None
     ) -> Receipt | None:
-
+        """Блокирует строку чека и при необходимости проверяет владельца."""
         query = select(Receipt).where(
             Receipt.receipt_id == receipt_id,
         )
@@ -33,6 +36,7 @@ class ReceiptProcessingRepository:
         return self.session.scalar(query.with_for_update())
 
     def has_items(self, receipt_id: UUID) -> bool:
+        """Проверяет наличие хотя бы одной позиции в чеке."""
         return (
             self.session.scalar(
                 select(ReceiptItem.receipt_item_id)
@@ -51,7 +55,7 @@ class ReceiptProcessingRepository:
         clear_orientation_report: bool = False,
         clear_ocr_result: bool = False,
     ) -> None:
-
+        """Меняет статус обработки и обновляет данные по переданным параметрам."""
         receipt.processing_status = status
         if clear_ocr_result:
             receipt.raw_ocr_text = None
@@ -69,6 +73,12 @@ class ReceiptProcessingRepository:
         self.session.flush()
 
     def prepare_process(self, receipt: Receipt, replace_items: bool) -> None:
+        """
+        Подготавливает чек к повторной обработке.
+
+        Повышает версию, фиксирует ревизию позиций и очищает прежние
+        результаты обработки и сведения о сбое.
+        """
         receipt.processing_version += 1
         receipt.processing_items_revision = receipt.items_revision
         receipt.processing_replace_items = replace_items
@@ -86,6 +96,7 @@ class ReceiptProcessingRepository:
         self.session.flush()
 
     def store_ocr_result(self, receipt: Receipt, result: OcrResult) -> None:
+        """Сохраняет текст и оценки уверенности OCR и переводит чек к разбору."""
         receipt.raw_ocr_text = result.raw_text
         receipt.ocr_confidence = result.confidence
         receipt.ocr_fragments = [
@@ -102,7 +113,12 @@ class ReceiptProcessingRepository:
         saved_at: datetime,
         parsed_receipt: ReceiptParsingResult | None = None,
     ) -> None:
+        """
+        Сохраняет результат разбора и отмечает обработку успешной.
 
+        Заменяет позиции, если это разрешено, и заполняет отсутствующие
+        реквизиты, которые пользователь не редактировал.
+        """
         if receipt.processing_replace_items:
             self.session.execute(
                 delete(ReceiptItem).where(ReceiptItem.receipt_id == receipt.receipt_id)

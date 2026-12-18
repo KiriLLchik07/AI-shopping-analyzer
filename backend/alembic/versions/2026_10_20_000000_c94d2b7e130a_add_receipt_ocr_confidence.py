@@ -4,6 +4,9 @@ Revision ID: c94d2b7e130a
 Revises: a61f39d2e780
 """
 
+# Добавляет общую оценку уверенности OCR для чека.
+# Ограничивает значение интервалом от 0 до 1.
+
 import sqlalchemy as sa
 from alembic import op
 

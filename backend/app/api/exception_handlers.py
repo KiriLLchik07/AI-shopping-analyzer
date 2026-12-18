@@ -26,6 +26,7 @@ def not_found_handler(
     _request: Request,
     error: NotFoundError,
 ) -> JSONResponse:
+    """Возвращает ответ 404, если запрошенный ресурс не найден."""
     return JSONResponse(
         status_code=404,
         content={"detail": error.detail},
@@ -36,6 +37,7 @@ def authentication_handler(
     _request: Request,
     error: AuthenticationError,
 ) -> JSONResponse:
+    """Возвращает ответ 401 при ошибке аутентификации."""
     return JSONResponse(
         status_code=401,
         content={"detail": error.detail},
@@ -46,6 +48,7 @@ def conflict_handler(
     _request: Request,
     error: ConflictError,
 ) -> JSONResponse:
+    """Возвращает ответ 409 при конфликте с текущим состоянием ресурса."""
     return JSONResponse(
         status_code=409,
         content={"detail": error.detail},
@@ -56,6 +59,7 @@ def business_rule_handler(
     _request: Request,
     error: BusinessRuleError,
 ) -> JSONResponse:
+    """Возвращает ответ 400 при нарушении бизнес-правила."""
     return JSONResponse(
         status_code=400,
         content={"detail": error.detail},
@@ -66,6 +70,7 @@ def too_many_requests_handler(
     _request: Request,
     error: TooManyRequestsError,
 ) -> JSONResponse:
+    """Возвращает ответ 429 с временем ожидания в заголовке Retry-After."""
     return JSONResponse(
         status_code=429,
         content={"detail": error.detail},
@@ -77,6 +82,7 @@ def upload_too_large_handler(
     _request: Request,
     error: UploadTooLargeError,
 ) -> JSONResponse:
+    """Возвращает ответ 413 при превышении лимита размера изображения."""
     return JSONResponse(
         status_code=413,
         content={"detail": error.detail},
@@ -87,6 +93,7 @@ def receipt_upload_unavailable_handler(
     _request: Request,
     error: ReceiptUploadUnavailableError,
 ) -> JSONResponse:
+    """Возвращает ответ 503 при временной недоступности загрузки чека."""
     return JSONResponse(
         status_code=503,
         content={"detail": error.detail},
@@ -97,6 +104,7 @@ def receipt_image_unavailable_handler(
     _request: Request,
     error: ReceiptImageUnavailableError,
 ) -> JSONResponse:
+    """Возвращает некэшируемый ответ 503 при сбое выдачи ссылки на фото."""
     return JSONResponse(
         status_code=503,
         content={"detail": error.detail},
@@ -107,10 +115,12 @@ def receipt_image_unavailable_handler(
 def receipt_deletion_unavailable_handler(
     _request: Request, error: ReceiptDeletionUnavailableError
 ) -> JSONResponse:
+    """Возвращает ответ 503 при временной недоступности удаления чека."""
     return JSONResponse(status_code=503, content={"detail": error.detail})
 
 
 def llm_provider_handler(_request: Request, error: LlmProviderError) -> JSONResponse:
+    """Выбирает статус HTTP по типу сбоя LLM и возвращает публичный код ошибки."""
     if isinstance(error, LlmTimeoutError):
         status = 504
     elif isinstance(error, LlmResponseValidationError):
@@ -127,6 +137,7 @@ def llm_provider_handler(_request: Request, error: LlmProviderError) -> JSONResp
 def llm_no_purchases_handler(
     _request: Request, _error: NoConfirmedPurchasesError
 ) -> JSONResponse:
+    """Возвращает ответ 400 при отсутствии подтверждённых покупок за месяц."""
     return JSONResponse(
         status_code=400,
         content={
@@ -138,6 +149,7 @@ def llm_no_purchases_handler(
 
 
 def llm_input_handler(_request: Request, _error: LlmReportInputError) -> JSONResponse:
+    """Возвращает ответ 422, если не удалось подготовить данные для отчёта."""
     return JSONResponse(
         status_code=422,
         content={
@@ -151,6 +163,7 @@ def llm_input_handler(_request: Request, _error: LlmReportInputError) -> JSONRes
 def llm_storage_handler(
     _request: Request, _error: LlmReportStorageUnavailableError
 ) -> JSONResponse:
+    """Возвращает ответ 503 при сбое чтения или сохранения отчёта."""
     return JSONResponse(
         status_code=503,
         content={
@@ -162,6 +175,7 @@ def llm_storage_handler(
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    """Регистрирует в FastAPI обработчики ошибок приложения."""
     app.add_exception_handler(LlmProviderError, llm_provider_handler)
     app.add_exception_handler(NoConfirmedPurchasesError, llm_no_purchases_handler)
     app.add_exception_handler(LlmReportInputError, llm_input_handler)

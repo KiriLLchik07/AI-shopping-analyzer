@@ -25,7 +25,10 @@ logger = logging.getLogger(__name__)
 
 
 class ProcessingMetricsService:
+    """Собирает и агрегирует метрики обработки чеков."""
+
     def __init__(self, repository: ProcessingMetricsRepository) -> None:
+        """Сохраняет репозиторий метрик."""
         self.repository = repository
 
     def record(
@@ -34,6 +37,7 @@ class ProcessingMetricsService:
         outcome: MetricOutcome,
         elapsed_seconds: float | None = None,
     ) -> None:
+        """Записывает исход этапа и длительность, если она известна."""
         logger.info(
             "Processing metric stage=%s outcome=%s elapsed_seconds=%s",
             stage.value,
@@ -60,6 +64,7 @@ class ProcessingMetricsService:
     def measure(
         self, stage: ProcessingStage
     ) -> Generator[ProcessingObservation, None, None]:
+        """Измеряет длительность этапа и фиксирует его исход при выходе из блока."""
         observation = ProcessingObservation()
         started = perf_counter()
         try:
@@ -81,6 +86,7 @@ class ProcessingMetricsService:
                 )
 
     def snapshot(self, day: date) -> ProcessingMetricsResponse:
+        """Вычисляет суточные счётчики, доли ошибок и средние длительности."""
         raw = self.repository.read(day)
         stages = {}
         for stage in ProcessingStage:
@@ -90,6 +96,7 @@ class ProcessingMetricsService:
                 field: str,
                 current_stage: ProcessingStage = stage,
             ) -> int:
+                """Читает значение метрики для этапа и исхода, подставляя ноль при пропуске."""
                 return int(raw.get(f"{current_stage.value}:{outcome.value}:{field}", 0))
 
             counts = {
@@ -103,6 +110,7 @@ class ProcessingMetricsService:
             denominator = sum(counts[o.value] for o in completed)
 
             def mean(outcomes: tuple[MetricOutcome, ...]) -> float | None:
+                """Вычисляет среднюю длительность в секундах по измеренным попыткам."""
                 samples = sum(value(o, "duration_count") for o in outcomes)
                 return (
                     sum(value(o, "duration_us") for o in outcomes) / samples / 1_000_000

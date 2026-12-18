@@ -8,6 +8,7 @@ from backend.app.image_processing.regional_orientation import RegionalOrientatio
 
 @lru_cache(maxsize=1)
 def get_image_orientation_normalizer() -> ImageOrientationNormalizer:
+    """Создаёт и кэширует нормализатор ориентации с региональной проверкой."""
     return ImageOrientationNormalizer(
         detector=PaddleOrientationDetector(
             model_dir=image_settings.orientation_model_dir,

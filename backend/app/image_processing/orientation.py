@@ -16,31 +16,40 @@ logger = logging.getLogger(__name__)
 
 
 class ImageOrientationError(RuntimeError):
-    """Изображение не может быть декодировано, или невозможно определить его ориентацию."""
+    """Описывает ошибку декодирования изображения или определения его ориентации."""
 
 
 class OrientationDetector(ABC):
+    """Описывает контракт детектора ориентации изображения."""
+
     @abstractmethod
     def predict(self, image: Image.Image) -> OrientationPrediction:
-        """Предсказывает корректирующий поворот для RGB-изображения, уже транспонированного по EXIF."""
+        """Предсказывает угол поворота RGB-изображения после коррекции по EXIF."""
         raise NotImplementedError
 
 
 class OrientationPolicy(ABC):
+    """Описывает контракт выбора корректирующего поворота по прогнозам детектора."""
+
     @abstractmethod
     def decide(
         self, image: Image.Image, detector: OrientationDetector, min_confidence: float
     ) -> OrientationDecision:
+        """Решает, достаточно ли уверенности в предложенном угле поворота."""
         raise NotImplementedError
 
 
 class ImageNormalizationResult(BaseModel):
+    """Описывает нормализованное изображение и отчёт о его ориентации."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
     image: bytes
     report: OrientationReport
 
 
 class ImageOrientationNormalizer:
+    """Нормализует ориентацию изображений перед распознаванием чеков."""
+
     def __init__(
         self,
         detector: OrientationDetector,
@@ -51,6 +60,7 @@ class ImageOrientationNormalizer:
         apply_model_rotation: bool = True,
         policy: OrientationPolicy | None = None,
     ) -> None:
+        """Проверяет лимиты и сохраняет настройки нормализации ориентации."""
         if not 0 <= min_confidence <= 1:
             raise ValueError("min_confidence must be between 0 and 1")
         if max_input_bytes <= 0 or max_pixels <= 0:
@@ -63,9 +73,11 @@ class ImageOrientationNormalizer:
         self.policy = policy
 
     def normalize(self, data: bytes) -> bytes:
+        """Возвращает PNG с нормализованной ориентацией."""
         return self.normalize_with_report(data).image
 
     def normalize_with_report(self, data: bytes) -> ImageNormalizationResult:
+        """Нормализует изображение и возвращает PNG с отчётом о повороте."""
         image, exif_corrected = self.decode(data)
         try:
             if self.policy is not None:
@@ -138,9 +150,10 @@ class ImageOrientationNormalizer:
             image.close()
 
     def decode(self, data: bytes) -> tuple[Image.Image, bool]:
-        """
-        Декодирует и применяет EXIF.
-        Возвращенное изображение в формате RGB принадлежит вызывающей стороне.
+        """Декодирует изображение и корректирует ориентацию по EXIF.
+
+        Возвращает RGB-изображение и признак коррекции по EXIF.
+        Вызывающая сторона отвечает за закрытие изображения.
         """
         if not data or len(data) > self.max_input_bytes:
             raise ImageOrientationError("Empty image or input size limit exceeded")

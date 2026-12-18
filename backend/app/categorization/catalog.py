@@ -25,6 +25,7 @@ FALLBACK_CATEGORY = "прочее"
 
 
 def default_category_id(name: str) -> UUID:
+    """Вычисляет стабильный UUID стандартной категории по её названию."""
     if name not in DEFAULT_CATEGORIES:
         raise ValueError(f"Unknown default category: {name}")
     return uuid5(NAMESPACE_URL, f"ai-shopping-analyzer/category/{name}")

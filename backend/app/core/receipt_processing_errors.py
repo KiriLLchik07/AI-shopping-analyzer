@@ -9,6 +9,8 @@ from backend.app.storage.exception import ObjectStorageError
 
 
 class SafeProcessingError(BaseModel):
+    """Описывает публичный код сбоя обработки чека и сообщение для пользователя."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     code: Literal[
@@ -24,6 +26,7 @@ class SafeProcessingError(BaseModel):
 
 
 def is_processing_timeout(error: BaseException | None) -> bool:
+    """Проверяет цепочку причин исключения на тайм-аут задачи RQ."""
     seen: set[int] = set()
     while error is not None and id(error) not in seen:
         if isinstance(error, JobTimeoutException):
@@ -36,6 +39,7 @@ def is_processing_timeout(error: BaseException | None) -> bool:
 def get_safe_processing_error(
     error: Exception | None,
 ) -> SafeProcessingError:
+    """Подбирает публичный код и сообщение по исключению обработки чека."""
     if is_processing_timeout(error):
         return SafeProcessingError(
             code="processing_timeout",

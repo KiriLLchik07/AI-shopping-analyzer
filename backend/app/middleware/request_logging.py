@@ -13,7 +13,10 @@ logger = logging.getLogger(__name__)
 
 
 class RequestLoggingMiddleware:
+    """Регистрирует HTTP-запросы и связывает записи по идентификатору корреляции."""
+
     def __init__(self, app: ASGIApp) -> None:
+        """Сохраняет ASGI-приложение для передачи ему запросов."""
         self.app = app
 
     async def __call__(
@@ -22,6 +25,7 @@ class RequestLoggingMiddleware:
         receive: Receive,
         send: Send,
     ) -> None:
+        """Передаёт запрос приложению и журналирует статус и длительность HTTP-запроса."""
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -35,6 +39,7 @@ class RequestLoggingMiddleware:
         started_at = perf_counter()
 
         async def send_with_correlation_id(message: Message) -> None:
+            """Запоминает статус и добавляет идентификатор в заголовок ответа."""
             nonlocal status_code
 
             if message["type"] == "http.response.start":

@@ -14,6 +14,12 @@ logger = logging.getLogger(__name__)
 
 
 def main() -> int:
+    """
+    Обрабатывает накопленные задачи удаления изображений чеков.
+
+    Требует подтверждения остановки загрузок. Возвращает код 1 при
+    ошибке инициализации или сбое хотя бы одной задачи.
+    """
     parser = argparse.ArgumentParser(
         description="Clean up objects from failed uploads and deleted receipts"
     )

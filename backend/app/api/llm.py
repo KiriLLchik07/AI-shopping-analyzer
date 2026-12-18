@@ -28,6 +28,7 @@ def list_reports(
     service: Annotated[LlmReportReadService, Depends(get_llm_report_read_service)],
     response: Response,
 ) -> LlmReportListResponse:
+    """Возвращает список сохранённых отчётов пользователя с учётом параметров запроса."""
     response.headers["Cache-Control"] = "no-store"
     return service.list_reports(user_id, params)
 
@@ -43,6 +44,7 @@ def create_monthly_report(
     queue: Annotated[LlmReportQueue, Depends(get_llm_report_queue)],
     response: Response,
 ) -> LlmReportJobResponse:
+    """Ставит задачу генерации месячного отчёта в очередь."""
     response.headers["Cache-Control"] = "no-store"
     return queue.submit(user_id, params)
 
@@ -53,6 +55,7 @@ def monthly_report_status(
     queue: Annotated[LlmReportQueue, Depends(get_llm_report_queue)],
     response: Response,
 ) -> LlmReportJobResponse | None:
+    """Возвращает статус последней задачи генерации отчёта пользователя."""
     response.headers["Cache-Control"] = "no-store"
     return queue.latest(user_id)
 
@@ -64,5 +67,6 @@ def get_report(
     service: Annotated[LlmReportReadService, Depends(get_llm_report_read_service)],
     response: Response,
 ) -> LlmReportResponse:
+    """Возвращает сохранённый отчёт пользователя по идентификатору."""
     response.headers["Cache-Control"] = "no-store"
     return service.get_report(user_id, report_id)

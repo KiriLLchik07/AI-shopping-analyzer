@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 
 
 class UserRule(Base):
+    """Хранит пожелание пользователя для отчётов и признак его активности."""
+
     __tablename__ = "user_rules"
 
     rule_id: Mapped[UUID] = mapped_column(

@@ -21,6 +21,8 @@ RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 
 
 class _ModelInfo(BaseModel):
+    """Описывает возможности модели Ollama и признаки удалённого запуска."""
+
     model_config = ConfigDict(strict=True)
 
     capabilities: tuple[str, ...]
@@ -29,6 +31,8 @@ class _ModelInfo(BaseModel):
 
 
 class _ChatMessage(BaseModel):
+    """Описывает текстовое сообщение модели и возможные вызовы инструментов."""
+
     model_config = ConfigDict(strict=True)
 
     role: Literal["assistant"]
@@ -37,6 +41,8 @@ class _ChatMessage(BaseModel):
 
 
 class _ChatResponse(BaseModel):
+    """Описывает ответ Ollama при штатном завершении генерации."""
+
     model_config = ConfigDict(strict=True)
 
     message: _ChatMessage
@@ -45,23 +51,32 @@ class _ChatResponse(BaseModel):
 
 
 class OllamaLlmProvider(LlmProvider):
+    """Генерирует структурированные ответы с помощью локальной модели Ollama."""
+
     def __init__(
         self, config: LlmSettings, *, transport: httpx.BaseTransport | None = None
     ) -> None:
+        """Сохраняет настройки Ollama и транспорт для HTTP-запросов."""
         self.config = config
         self.transport = transport
 
     @property
     def provider_name(self) -> str:
+        """Возвращает имя провайдера Ollama."""
         return "ollama"
 
     @property
     def model_name(self) -> str:
+        """Возвращает имя модели из настроек Ollama."""
         return self.config.model_name
 
     def generate(
         self, request: LlmRequest, *, response_model: type[ResponseT]
     ) -> ResponseT:
+        """
+        Запрашивает у Ollama ответ и проверяет его по переданной схеме.
+        Повторяет запрос при временной недоступности или тайм-ауте.
+        """
         request = LlmRequest.model_validate(request)
         schema = response_model.model_json_schema()
         body = {
@@ -139,6 +154,7 @@ class OllamaLlmProvider(LlmProvider):
         raise AssertionError("Unreachable retry state")
 
     def _ensure_local_model(self, client: httpx.Client) -> None:
+        """Проверяет, что модель локальная и поддерживает генерацию текста."""
         info = _ModelInfo.model_validate_json(
             self._post(client, "/api/show", {"model": self.model_name})
         )
@@ -152,6 +168,7 @@ class OllamaLlmProvider(LlmProvider):
             )
 
     def _post(self, client: httpx.Client, path: str, body: dict) -> bytes:
+        """Отправляет POST-запрос и читает ответ с учётом лимита размера."""
         with client.stream("POST", path, json=body) as response:
             if response.status_code in RETRYABLE_STATUSES:
                 raise LlmUnavailableError()

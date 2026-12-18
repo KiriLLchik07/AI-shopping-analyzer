@@ -4,6 +4,8 @@ from backend.app.schemas.ocr import OcrResult
 
 
 class OcrProvider(ABC):
+    """Описывает контракт распознавания текста на изображении."""
+
     @abstractmethod
     def recognize(self, image: bytes) -> OcrResult:
         """

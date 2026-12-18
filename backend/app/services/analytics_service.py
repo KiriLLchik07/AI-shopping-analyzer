@@ -20,12 +20,16 @@ from backend.app.schemas.analytics import (
 
 
 class AnalyticsService:
+    """Формирует сводки и сравнения по подтверждённым покупкам пользователя."""
+
     def __init__(self, session: Session) -> None:
+        """Создаёт репозиторий аналитики для переданной сессии."""
         self.repository = AnalyticsRepository(session)
 
     def month_comparison(
         self, user_id: UUID, periods: MonthComparisonPeriods
     ) -> AnalyticsMonthComparisonResponse:
+        """Сравнивает расходы и число покупок в абсолютных величинах и процентах."""
         totals = self.repository.month_comparison(user_id, periods)
         current_amount, previous_amount = (
             totals["current_total_amount"],
@@ -61,6 +65,7 @@ class AnalyticsService:
     def summary(
         self, user_id: UUID, period: ResolvedAnalyticsPeriod
     ) -> AnalyticsSummaryResponse:
+        """Формирует сводку расходов и числа покупок за выбранный период."""
         return AnalyticsSummaryResponse(
             period=period, **self.repository.summary(user_id, period)
         )
@@ -68,6 +73,7 @@ class AnalyticsService:
     def categories(
         self, user_id: UUID, period: ResolvedAnalyticsPeriod
     ) -> AnalyticsCategoriesResponse:
+        """Формирует разбивку покупок по категориям за период."""
         return AnalyticsCategoriesResponse(
             period=period, items=self.repository.categories(user_id, period)
         )
@@ -79,6 +85,7 @@ class AnalyticsService:
         limit: int,
         sort_by: ProductSort,
     ) -> AnalyticsProductsResponse:
+        """Формирует рейтинг товаров по расходам или числу покупок."""
         return AnalyticsProductsResponse(
             period=period,
             limit=limit,
@@ -89,6 +96,7 @@ class AnalyticsService:
     def stores(
         self, user_id: UUID, period: ResolvedAnalyticsPeriod, limit: int
     ) -> AnalyticsStoresResponse:
+        """Формирует рейтинг магазинов по расходам с указанным лимитом."""
         return AnalyticsStoresResponse(
             period=period,
             limit=limit,
@@ -98,6 +106,7 @@ class AnalyticsService:
     def trends(
         self, user_id: UUID, period: ResolvedAnalyticsPeriod, group_by: TrendGroup
     ) -> AnalyticsTrendsResponse:
+        """Формирует динамику покупок за период с указанным шагом."""
         return AnalyticsTrendsResponse(
             period=period,
             group_by=group_by,
@@ -106,6 +115,7 @@ class AnalyticsService:
 
 
 def _percentage_change(current: Decimal, previous: Decimal) -> Decimal | None:
+    """Вычисляет изменение в процентах, учитывая случай нулевой базы."""
     if previous == 0:
         return Decimal("0.00") if current == 0 else None
     return ((current - previous) * 100 / previous).quantize(

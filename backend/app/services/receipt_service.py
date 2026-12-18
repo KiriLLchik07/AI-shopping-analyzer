@@ -43,7 +43,10 @@ logger = logging.getLogger(__name__)
 
 
 class ReceiptService:
+    """Управляет чеками пользователя, их позициями и ручной проверкой."""
+
     def __init__(self, db_session: Session) -> None:
+        """Сохраняет сессию и создаёт репозитории чеков и категорий."""
         self.db_session = db_session
         self.repository = ReceiptRepository(db_session)
         self.category_repository = CategoryRepository(db_session)
@@ -51,6 +54,7 @@ class ReceiptService:
     def get_receipts(
         self, user_id: UUID, params: ReceiptListParams
     ) -> tuple[list[Receipt], int]:
+        """Возвращает страницу чеков и общее число записей с учётом фильтров."""
         offset = (params.page - 1) * params.page_size
 
         zone = ZoneInfo(params.timezone)
@@ -94,6 +98,7 @@ class ReceiptService:
     def get_receipt_by_id(
         self, receipt_id: UUID, user_id: UUID, for_update: bool = False
     ) -> Receipt:
+        """Возвращает чек владельца и при необходимости блокирует строку."""
         receipt = self.repository.get_receipt_by_id(
             receipt_id, user_id, for_update=for_update
         )
@@ -105,6 +110,7 @@ class ReceiptService:
     def update_receipt(
         self, payload: ReceiptUpdateRequest, receipt_id: UUID, user_id: UUID
     ) -> Receipt:
+        """Сохраняет ручные изменения реквизитов и сбрасывает подтверждение."""
         receipt = self.get_receipt_by_id(receipt_id, user_id, for_update=True)
 
         update_data = payload.model_dump(exclude_unset=True)
@@ -117,6 +123,7 @@ class ReceiptService:
         return receipt
 
     def review_receipt_manually(self, receipt_id: UUID, user_id: UUID) -> Receipt:
+        """Переводит чек владельца на ручную проверку после сбоя обработки."""
         receipt = self.get_receipt_by_id(receipt_id, user_id, for_update=True)
         if begin_manual_review(receipt):
             self.db_session.commit()
@@ -124,6 +131,7 @@ class ReceiptService:
         return receipt
 
     def confirm_receipt(self, receipt_id: UUID, user_id: UUID) -> Receipt:
+        """Проверяет чек владельца и сохраняет подтверждение покупки."""
         receipt = self.get_receipt_by_id(receipt_id, user_id, for_update=True)
         confirm(receipt, lambda: self.repository.get_receipt_items(receipt_id))
         self.db_session.commit()
@@ -137,6 +145,7 @@ class ReceiptService:
         object_storage: ObjectStorage,
         cleanup_session_factory: sessionmaker[Session],
     ) -> None:
+        """Удаляет чек владельца и регистрирует очистку его фотографии."""
         try:
             receipt = self.repository.get_receipt_by_id(
                 receipt_id, user_id, for_update=True
@@ -176,7 +185,7 @@ class ReceiptService:
         receipt_id: UUID,
         user_id: UUID,
     ) -> ReceiptItem:
-
+        """Добавляет позицию, предлагает категорию и учитывает ручной выбор."""
         receipt = self.get_receipt_by_id(
             receipt_id=receipt_id, user_id=user_id, for_update=True
         )
@@ -210,7 +219,7 @@ class ReceiptService:
         receipt_item_id: UUID,
         user_id: UUID,
     ) -> tuple[Receipt, ReceiptItem]:
-
+        """Блокирует чек владельца и проверяет принадлежность позиции чеку."""
         receipt = self.get_receipt_by_id(
             receipt_id=receipt_id, user_id=user_id, for_update=True
         )
@@ -232,6 +241,12 @@ class ReceiptService:
         receipt_item_id: UUID,
         user_id: UUID,
     ) -> ReceiptItem:
+        """
+        Обновляет переданные поля позиции и сбрасывает подтверждение.
+
+        При изменении названия пересчитывает предложение категории
+        с учётом вручную заданного названия и выбранной категории.
+        """
         receipt, receipt_item = self._get_receipt_item(
             receipt_id=receipt_id,
             receipt_item_id=receipt_item_id,
@@ -307,6 +322,7 @@ class ReceiptService:
         receipt_item_id: UUID,
         user_id: UUID,
     ) -> None:
+        """Удаляет позицию из чека владельца и повышает ревизию позиций."""
         receipt, receipt_item = self._get_receipt_item(
             receipt_id=receipt_id,
             receipt_item_id=receipt_item_id,
@@ -318,6 +334,7 @@ class ReceiptService:
         self.db_session.commit()
 
     def _validate_category(self, category_id: UUID | None) -> None:
+        """Проверяет наличие выбранной категории в справочнике, если она задана."""
         if category_id is None:
             return
 
@@ -333,7 +350,7 @@ class ReceiptService:
         object_storage: ObjectStorage,
         expires_seconds: int,
     ) -> str:
-
+        """Проверяет владельца чека и выдаёт временную ссылку на его фото."""
         receipt = self.get_receipt_by_id(receipt_id=receipt_id, user_id=user_id)
         try:
             return object_storage.generate_download_url(

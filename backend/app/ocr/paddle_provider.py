@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 class PaddleOcrProvider(OcrProvider):
-    """Локальный PP-OCRv5 baseline. Модели повторно используются в рамках вызывающего процесса."""
+    """Распознаёт текст с помощью локальных моделей PP-OCRv5."""
 
     def __init__(
         self,
@@ -29,12 +29,14 @@ class PaddleOcrProvider(OcrProvider):
         max_pixels: int = 20_000_000,
         engine_factory: Callable[..., Any] | None = None,
     ) -> None:
+        """Сохраняет настройки OCR, лимит пикселей и фабрику движка."""
         self.config = config
         self.max_pixels = max_pixels
         self._factory = engine_factory
         self._engine: Any = None
 
     def load(self) -> None:
+        """Инициализирует движок OCR из локальных файлов при первом вызове."""
         if self._engine is not None:
             return
         if not all(
@@ -71,6 +73,12 @@ class PaddleOcrProvider(OcrProvider):
             raise OcrConfigurationError("Could not initialize local OCR") from error
 
     def recognize(self, image: bytes) -> OcrResult:
+        """
+        Распознаёт текст и возвращает фрагменты с оценками уверенности.
+
+        Проверяет размер и число кадров изображения. Общую уверенность
+        вычисляет как среднее оценок непустых фрагментов.
+        """
         started = time.perf_counter()
         try:
             if len(image) > self.max_pixels * 4 + 1024 * 1024:

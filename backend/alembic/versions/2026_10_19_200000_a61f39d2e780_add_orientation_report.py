@@ -4,6 +4,9 @@ Revision ID: a61f39d2e780
 Revises: 85d7b56e2134
 """
 
+# Добавляет JSON-поле для отчёта о коррекции ориентации
+# изображения чека перед распознаванием.
+
 import sqlalchemy as sa
 from alembic import op
 

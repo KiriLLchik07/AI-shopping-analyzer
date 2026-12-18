@@ -18,6 +18,7 @@ def resolve_analytics_period(
     *,
     now: datetime | None = None,
 ) -> ResolvedAnalyticsPeriod:
+    """Вычисляет календарные даты и границы периода в UTC с учётом часового пояса."""
     clock = now if now is not None else datetime.now(UTC)
     if clock.utcoffset() is None:
         raise ValueError("The current time must include a timezone")
@@ -72,6 +73,7 @@ def resolve_month_comparison_periods(
     *,
     now: datetime | None = None,
 ) -> MonthComparisonPeriods:
+    """Вычисляет сопоставимые интервалы текущего и предыдущего месяцев."""
     clock = now if now is not None else datetime.now(UTC)
     if clock.utcoffset() is None:
         raise ValueError("The current time must include a timezone")

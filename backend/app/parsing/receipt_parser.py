@@ -32,25 +32,31 @@ MAX_AMOUNT = Decimal("9999999999.99")
 
 
 def _lines(raw_text: str) -> list[str]:
+    """Разбивает текст на строки, убирает пустые строки и лишние пробелы."""
     return [" ".join(line.split()) for line in raw_text.splitlines() if line.strip()]
 
 
 def _unique[T](values: list[T]) -> list[T]:
+    """Удаляет дубликаты с сохранением порядка первых вхождений."""
     return list(dict.fromkeys(values))
 
 
 class ReceiptParser:
+    """Разбирает распознанный текст чека и сверяет итог с суммой позиций."""
+
     def __init__(
         self,
         timezone: str | None = None,
         total_tolerance: Decimal = Decimal("0.05"),
     ) -> None:
+        """Настраивает часовой пояс покупки и допустимое расхождение сумм."""
         self.timezone = ZoneInfo(timezone) if timezone is not None else None
         self.total_tolerance = total_tolerance
 
     def parse(
         self, raw_text: str, *, line_confidences: Mapping[int, float] | None = None
     ) -> ReceiptParsingResult:
+        """Извлекает реквизиты и позиции чека, сверяет суммы и собирает предупреждения."""
         lines = _lines(raw_text)
         store, store_warnings = self._store(lines)
         purchased_at, date_warnings = self._datetime(lines)
@@ -79,6 +85,7 @@ class ReceiptParser:
         )
 
     def _store(self, lines: list[str]) -> tuple[str | None, tuple[str, ...]]:
+        """Определяет магазин по единственному подходящему названию."""
         brands = [line for line in lines if BRAND.fullmatch(line)]
         matches = brands or [line for line in lines if MERCHANT.fullmatch(line)]
         candidates_by_name = {}
@@ -92,6 +99,7 @@ class ReceiptParser:
         return candidates[0], ()
 
     def _total(self, lines: list[str]) -> tuple[Decimal | None, tuple[str, ...]]:
+        """Извлекает итог к оплате, если сумма определена однозначно."""
         amounts = []
         for index, line in enumerate(lines):
             label = TOTAL_LABEL.match(line)
@@ -113,6 +121,12 @@ class ReceiptParser:
         return candidates[0], ()
 
     def _datetime(self, lines: list[str]) -> tuple[datetime | None, tuple[str, ...]]:
+        """
+        Определяет дату и время покупки по строкам чека.
+
+        Сохраняет явное смещение UTC и подставляет настроенный часовой пояс
+        только для однозначного местного времени.
+        """
         candidates = []
         for index, line in enumerate(lines):
             if PROMOTION.search(line):
@@ -157,6 +171,7 @@ class ReceiptParser:
 
     @staticmethod
     def _parse_datetime(date_text: str, time_match: re.Match) -> datetime | None:
+        """Объединяет дату, время и указанное смещение в объект datetime."""
         parts = re.split(r"[./-]", date_text)
         if len(parts[0]) == 4:
             year, month, day = (int(part) for part in parts)

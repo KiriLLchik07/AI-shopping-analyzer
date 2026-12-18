@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
 
 class Receipt(Base):
+    """Хранит реквизиты чека, ключ изображения и данные его обработки."""
+
     __tablename__ = "receipts"
 
     receipt_id: Mapped[UUID] = mapped_column(
@@ -139,6 +141,7 @@ class Receipt(Base):
 
     @property
     def manual_ocr_attempts_remaining(self) -> int:
+        """Вычисляет число оставшихся ручных запусков распознавания."""
         return max(0, MAX_MANUAL_OCR_RUNS - self.manual_ocr_runs)
 
     __table_args__ = (
@@ -153,6 +156,8 @@ class Receipt(Base):
 
 
 class ReceiptItem(Base):
+    """Хранит позицию чека, включая название, количество, цены и категорию."""
+
     __tablename__ = "receipt_items"
 
     receipt_item_id: Mapped[UUID] = mapped_column(
@@ -234,6 +239,8 @@ class ReceiptItem(Base):
 
 
 class Category(Base):
+    """Хранит название категории товаров и ссылку на родительскую категорию."""
+
     __tablename__ = "categories"
     category_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, default=uuid4

@@ -19,10 +19,12 @@ DATE = re.compile(
 
 
 def decimal_number(value: str) -> Decimal:
+    """Преобразует число в Decimal, убирая пробелы и заменяя запятую точкой."""
     return Decimal("".join(value.split()).replace(",", "."))
 
 
 def money_value(value: str) -> Decimal:
+    """Проверяет формат рублёвой суммы и преобразует её в Decimal."""
     match = MONEY.fullmatch(value)
     if match is None:
         raise ValueError("Unsupported monetary value")

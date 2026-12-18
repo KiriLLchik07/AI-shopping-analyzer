@@ -9,14 +9,18 @@ ResponseT = TypeVar("ResponseT", bound=BaseModel)
 
 
 class LlmProvider(ABC):
+    """Описывает контракт генерации структурированного ответа от LLM."""
+
     @property
     @abstractmethod
     def provider_name(self) -> str:
+        """Возвращает имя провайдера модели."""
         raise NotImplementedError
 
     @property
     @abstractmethod
     def model_name(self) -> str:
+        """Возвращает имя модели, используемой для генерации."""
         raise NotImplementedError
 
     @abstractmethod

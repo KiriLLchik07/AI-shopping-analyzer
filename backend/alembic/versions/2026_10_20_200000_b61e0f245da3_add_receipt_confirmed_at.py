@@ -1,3 +1,6 @@
+# Добавляет в таблицу чеков поле confirmed_at
+# для отметки времени подтверждения покупки.
+
 import sqlalchemy as sa
 from alembic import op
 

@@ -1,5 +1,8 @@
 """Separate receipt review from OCR processing."""
 
+# Разделяет статус проверки чека и статус OCR, переносит старые значения.
+# Добавляет срок обработки, счётчики попыток и идентификатор корреляции.
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql

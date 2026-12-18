@@ -18,6 +18,7 @@ from backend.app.services.analytics_period_service import (
 def get_analytics_period(
     params: Annotated[AnalyticsPeriodParams, Query()],
 ) -> ResolvedAnalyticsPeriod:
+    """Вычисляет границы периода аналитики и возвращает 422 при неверных параметрах."""
     try:
         return resolve_analytics_period(params, analytics_settings)
     except ValueError as error:
@@ -27,6 +28,7 @@ def get_analytics_period(
 def get_month_comparison_periods(
     params: Annotated[AnalyticsMonthComparisonParams, Query()],
 ) -> MonthComparisonPeriods:
+    """Вычисляет границы сравниваемых месяцев и возвращает 422 при ошибке."""
     try:
         return resolve_month_comparison_periods(params, analytics_settings)
     except ValueError as error:

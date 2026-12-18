@@ -12,6 +12,7 @@ SessionLocal = sessionmaker(
 
 
 def get_db() -> Generator[Session, None, None]:
+    """Предоставляет сессию базы данных и закрывает её после использования."""
     db = SessionLocal()
     try:
         yield db

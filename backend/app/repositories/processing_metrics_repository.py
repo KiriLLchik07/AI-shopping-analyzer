@@ -6,12 +6,16 @@ from backend.app.schemas.processing_metrics import MetricOutcome, ProcessingStag
 
 
 class ProcessingMetricsRepository:
+    """Читает и записывает суточные метрики обработки чеков в Redis."""
+
     def __init__(self, client: Redis, retention_days: int) -> None:
+        """Сохраняет клиент Redis и срок хранения метрик в днях."""
         self.client = client
         self.retention_days = retention_days
 
     @staticmethod
     def key(day: date) -> str:
+        """Формирует ключ Redis для метрик обработки за указанную дату."""
         return f"metrics:receipts:{day.isoformat()}"
 
     def record(
@@ -21,6 +25,7 @@ class ProcessingMetricsRepository:
         outcome: MetricOutcome,
         elapsed_seconds: float | None,
     ) -> None:
+        """Обновляет счётчики и время обработки, задаёт срок хранения ключа."""
         prefix = f"{stage.value}:{outcome.value}"
         expires = datetime.combine(
             day + timedelta(days=self.retention_days), time.min, UTC
@@ -38,4 +43,5 @@ class ProcessingMetricsRepository:
             pipeline.execute()
 
     def read(self, day: date) -> dict[str, str]:
+        """Возвращает содержимое хеша суточных метрик из Redis."""
         return self.client.hgetall(self.key(day))

@@ -27,23 +27,29 @@ RuleText = Annotated[
 
 
 class ReportDto(BaseModel):
+    """Определяет общие правила проверки неизменяемых моделей отчётов."""
+
     model_config = ConfigDict(
         extra="forbid", frozen=True, allow_inf_nan=False, revalidate_instances="always"
     )
 
 
 class MonthlyReportParams(ReportDto):
+    """Описывает запрошенный месяц отчёта и необязательный часовой пояс."""
+
     month: date
     timezone: str | None = None
 
     @field_validator("month", mode="before")
     @classmethod
     def validate_month_format(cls, value: object) -> object:
+        """Проверяет календарный формат даты, представляющей месяц."""
         return AnalyticsPeriodParams.validate_date_format(value)
 
     @field_validator("month")
     @classmethod
     def validate_month(cls, value: date) -> date:
+        """Проверяет, что дата указывает на первый день поддерживаемого месяца."""
         if value.day != 1 or value <= date(1, 1, 1) or value >= date(9999, 12, 1):
             raise ValueError(
                 "month must be the first day of a supported calendar month"
@@ -53,10 +59,13 @@ class MonthlyReportParams(ReportDto):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
+        """Проверяет указанный часовой пояс отчёта по базе IANA."""
         return AnalyticsPeriodParams.validate_timezone(value)
 
 
 class LlmReportJobResponse(ReportDto):
+    """Описывает статус генерации, идентификатор готового отчёта или ошибку."""
+
     job_id: UUID
     month: date
     status: Literal["queued", "running", "succeeded", "failed"]
@@ -66,6 +75,8 @@ class LlmReportJobResponse(ReportDto):
 
 
 class MonthlyTotals(ReportDto):
+    """Описывает сумму и число покупок за календарный месяц."""
+
     date_from: date
     date_to: date
     total_amount: Money
@@ -73,6 +84,7 @@ class MonthlyTotals(ReportDto):
 
     @model_validator(mode="after")
     def validate_calendar_month(self) -> Self:
+        """Проверяет, что даты задают один полный календарный месяц."""
         last = monthrange(self.date_from.year, self.date_from.month)[1]
         if self.date_from.day != 1 or self.date_to != self.date_from.replace(day=last):
             raise ValueError("Totals must describe one complete calendar month")
@@ -80,6 +92,8 @@ class MonthlyTotals(ReportDto):
 
 
 class ReportCategory(ReportDto):
+    """Описывает расходы и число покупок в категории для отчёта."""
+
     category_name: Annotated[
         str, StringConstraints(strict=True, min_length=1, max_length=100)
     ]
@@ -88,12 +102,16 @@ class ReportCategory(ReportDto):
 
 
 class ReportWeek(ReportDto):
+    """Описывает расходы и число покупок за неделю для отчёта."""
+
     bucket_start: date
     total_amount: Money
     purchase_count: Count
 
 
 class MonthlyReportData(ReportDto):
+    """Описывает агрегаты двух месяцев и пожелания пользователя для отчёта."""
+
     schema_version: Literal["monthly-input-v1"] = "monthly-input-v1"
     currency: Literal["RUB"] = "RUB"
     timezone: str
@@ -106,11 +124,13 @@ class MonthlyReportData(ReportDto):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str) -> str:
+        """Проверяет часовой пояс входных данных отчёта по базе IANA."""
         AnalyticsPeriodParams.validate_timezone(value)
         return value
 
     @model_validator(mode="after")
     def validate_periods(self) -> Self:
+        """Проверяет, что сравнение использует непосредственно предыдущий месяц."""
         if self.current.date_from <= date(1, 1, 1):
             raise ValueError("Previous month is outside the supported date range")
         if self.previous.date_to != self.current.date_from - timedelta(days=1):
@@ -119,6 +139,8 @@ class MonthlyReportData(ReportDto):
 
 
 class ReportRecommendation(ReportDto):
+    """Описывает заголовок, обоснование и действие одной рекомендации."""
+
     title: Annotated[
         str,
         StringConstraints(
@@ -140,6 +162,8 @@ class ReportRecommendation(ReportDto):
 
 
 class MonthlyReportResult(ReportDto):
+    """Описывает версию схемы, сводку и рекомендации месячного отчёта."""
+
     schema_version: Literal["monthly-report-v1"]
     summary: Annotated[
         str,
@@ -153,11 +177,15 @@ class MonthlyReportResult(ReportDto):
 
 
 class LlmProviderInfo(ReportDto):
+    """Описывает имена провайдера и модели, сформировавших отчёт."""
+
     provider_name: str = Field(min_length=1, max_length=64, pattern=r"\S")
     model_name: str = Field(min_length=1, max_length=128, pattern=r"\S")
 
 
 class LlmReportSummary(LlmProviderInfo):
+    """Описывает период и метаданные сохранённого отчёта."""
+
     model_config = ConfigDict(from_attributes=True)
 
     report_id: UUID
@@ -170,16 +198,22 @@ class LlmReportSummary(LlmProviderInfo):
 
 
 class LlmReportResponse(LlmReportSummary):
+    """Описывает сохранённый отчёт с исходными агрегатами и результатом."""
+
     input_data: MonthlyReportData
     report_data: MonthlyReportResult
 
 
 class LlmReportListParams(ReportDto):
+    """Описывает номер и размер страницы списка отчётов."""
+
     page: int = Field(default=1, ge=1, le=1_000_000)
     page_size: int = Field(default=20, ge=1, le=100)
 
 
 class LlmReportListResponse(ReportDto):
+    """Описывает страницу сохранённых отчётов и общее число результатов."""
+
     items: tuple[LlmReportSummary, ...]
     page: int
     page_size: int

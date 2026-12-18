@@ -10,7 +10,10 @@ from backend.app.models.receipt import Receipt, ReceiptItem
 
 
 class ReceiptRepository:
+    """Читает и изменяет чеки и их позиции в базе данных."""
+
     def __init__(self, db_session: Session) -> None:
+        """Сохраняет сессию для операций с чеками."""
         self.db_session = db_session
 
     def _build_filters(
@@ -21,6 +24,7 @@ class ReceiptRepository:
         store_name: str | None,
         receipt_status: ReceiptReviewStatus | None,
     ):
+        """Формирует фильтры чеков по владельцу, дате, магазину и статусу."""
         filters = [Receipt.receipt_user_id == user_id]
 
         if date_from is not None:
@@ -43,6 +47,7 @@ class ReceiptRepository:
         store_name: str | None,
         receipt_status: ReceiptReviewStatus | None,
     ) -> list[Receipt]:
+        """Возвращает страницу отфильтрованных чеков, начиная с новых."""
         filters = self._build_filters(
             user_id, date_from, date_to, store_name, receipt_status
         )
@@ -65,6 +70,7 @@ class ReceiptRepository:
         store_name: str | None,
         receipt_status: ReceiptReviewStatus | None,
     ) -> int:
+        """Подсчитывает чеки пользователя, подходящие под заданные фильтры."""
         filters = self._build_filters(
             user_id=user_id,
             date_from=date_from,
@@ -80,6 +86,7 @@ class ReceiptRepository:
     def get_receipt_by_id(
         self, receipt_id: UUID, user_id: UUID, for_update: bool = False
     ) -> Receipt | None:
+        """Ищет чек пользователя и при необходимости блокирует его строку."""
         query = select(Receipt).where(
             Receipt.receipt_id == receipt_id, Receipt.receipt_user_id == user_id
         )
@@ -89,6 +96,7 @@ class ReceiptRepository:
         return self.db_session.scalars(query).one_or_none()
 
     def get_receipt_items(self, receipt_id: UUID) -> list[ReceiptItem]:
+        """Загружает актуальные позиции чека в порядке создания."""
         query = (
             select(ReceiptItem)
             .where(ReceiptItem.receipt_id == receipt_id)
@@ -98,13 +106,14 @@ class ReceiptRepository:
         return list(self.db_session.scalars(query))
 
     def delete_receipt(self, receipt: Receipt) -> None:
+        """Удаляет запись чека в текущей транзакции."""
         self.db_session.delete(receipt)
         self.db_session.flush()
 
     def create_receipt_item(
         self, receipt_id: UUID, item_data: dict[str, object]
     ) -> ReceiptItem:
-
+        """Создаёт позицию с переданными данными для указанного чека."""
         receipt_item = ReceiptItem(receipt_id=receipt_id, **item_data)
 
         self.db_session.add(receipt_item)
@@ -117,7 +126,7 @@ class ReceiptRepository:
         receipt_id: UUID,
         receipt_item_id: UUID,
     ) -> ReceiptItem | None:
-
+        """Ищет позицию по идентификатору в пределах указанного чека."""
         query = select(ReceiptItem).where(
             ReceiptItem.receipt_id == receipt_id,
             ReceiptItem.receipt_item_id == receipt_item_id,
@@ -130,7 +139,7 @@ class ReceiptRepository:
         receipt_item: ReceiptItem,
         update_data: dict[str, object],
     ) -> ReceiptItem:
-
+        """Обновляет переданные поля позиции в текущей транзакции."""
         for field, value in update_data.items():
             setattr(receipt_item, field, value)
 
@@ -141,13 +150,14 @@ class ReceiptRepository:
         self,
         receipt_item: ReceiptItem,
     ) -> None:
-
+        """Удаляет позицию чека в текущей транзакции."""
         self.db_session.delete(receipt_item)
         self.db_session.flush()
 
     def create_receipt(
         self, receipt_id: UUID, user_id: UUID, image_object_key: str
     ) -> Receipt:
+        """Создаёт чек с владельцем, ключом изображения и идентификатором корреляции."""
         receipt = Receipt(
             receipt_id=receipt_id,
             receipt_user_id=user_id,

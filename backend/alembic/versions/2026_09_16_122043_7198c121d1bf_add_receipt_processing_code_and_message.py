@@ -6,6 +6,9 @@ Create Date: 2026-09-16 12:20:43.857207
 
 """
 
+# Добавляет в таблицу чеков поля для кода ошибки обработки
+# и сообщения, которое можно показать пользователю.
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa

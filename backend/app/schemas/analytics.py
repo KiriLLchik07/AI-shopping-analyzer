@@ -18,6 +18,8 @@ from backend.app.schemas.validation import validate_timezone_name
 
 
 class AnalyticsPeriod(StrEnum):
+    """Описывает готовые периоды аналитики и произвольный период."""
+
     CURRENT_MONTH = "current_month"
     PREVIOUS_MONTH = "previous_month"
     LAST_7_DAYS = "last_7_days"
@@ -26,6 +28,8 @@ class AnalyticsPeriod(StrEnum):
 
 
 class AnalyticsPeriodParams(BaseModel):
+    """Описывает выбор периода аналитики и его часового пояса."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     period: AnalyticsPeriod | None = None
@@ -45,6 +49,7 @@ class AnalyticsPeriodParams(BaseModel):
     @field_validator("date_from", "date_to", mode="before")
     @classmethod
     def validate_date_format(cls, value: object) -> object:
+        """Принимает календарную дату или строку формата YYYY-MM-DD."""
         if value is None or (
             isinstance(value, date) and not isinstance(value, datetime)
         ):
@@ -58,10 +63,12 @@ class AnalyticsPeriodParams(BaseModel):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
+        """Проверяет часовой пояс аналитики по базе IANA, если он задан."""
         return validate_timezone_name(value) if value is not None else None
 
     @model_validator(mode="after")
     def validate_period(self) -> Self:
+        """Проверяет полноту и порядок дат и их совместимость с видом периода."""
         has_start = self.date_from is not None
         has_end = self.date_to is not None
         if has_start != has_end:
@@ -79,6 +86,8 @@ class AnalyticsPeriodParams(BaseModel):
 
 
 class ResolvedAnalyticsPeriod(BaseModel):
+    """Описывает календарный период и соответствующие границы запроса в UTC."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     period: AnalyticsPeriod
@@ -94,25 +103,35 @@ class ResolvedAnalyticsPeriod(BaseModel):
 
 
 class ProductSort(StrEnum):
+    """Описывает сортировку товаров по расходам или числу покупок."""
+
     AMOUNT = "amount"
     FREQUENCY = "frequency"
 
 
 class TrendGroup(StrEnum):
+    """Описывает группировку покупок по дням, неделям или месяцам."""
+
     DAY = "day"
     WEEK = "week"
     MONTH = "month"
 
 
 class AnalyticsLimitParams(AnalyticsPeriodParams):
+    """Описывает период аналитики и максимальный размер результата."""
+
     limit: int = Field(default=10, ge=1, le=100)
 
 
 class AnalyticsProductsParams(AnalyticsLimitParams):
+    """Описывает период, сортировку и лимит списка товаров."""
+
     sort_by: ProductSort = ProductSort.AMOUNT
 
 
 class AnalyticsTrendsParams(AnalyticsPeriodParams):
+    """Описывает период и шаг группировки динамики покупок."""
+
     group_by: TrendGroup = TrendGroup.DAY
 
 
@@ -121,12 +140,16 @@ PurchaseCount = Annotated[int, Field(ge=0, description="Количество р�
 
 
 class AnalyticsSummaryResponse(BaseModel):
+    """Описывает общую сумму и число покупок за выбранный период."""
+
     period: ResolvedAnalyticsPeriod
     total_amount: AnalyticsMoney
     purchase_count: PurchaseCount
 
 
 class CategoryAnalyticsItem(BaseModel):
+    """Описывает сумму расходов и число покупок для одной категории."""
+
     category_id: UUID | None
     category_name: str
     total_amount: AnalyticsMoney
@@ -134,17 +157,23 @@ class CategoryAnalyticsItem(BaseModel):
 
 
 class AnalyticsCategoriesResponse(BaseModel):
+    """Описывает расходы по категориям за выбранный период."""
+
     period: ResolvedAnalyticsPeriod
     items: list[CategoryAnalyticsItem]
 
 
 class ProductAnalyticsItem(BaseModel):
+    """Описывает сумму расходов и число покупок для одного товара."""
+
     product_name: str
     total_amount: AnalyticsMoney
     purchase_count: PurchaseCount
 
 
 class AnalyticsProductsResponse(BaseModel):
+    """Описывает ранжированный список товаров и параметры его построения."""
+
     period: ResolvedAnalyticsPeriod
     sort_by: ProductSort
     limit: int
@@ -152,18 +181,24 @@ class AnalyticsProductsResponse(BaseModel):
 
 
 class StoreAnalyticsItem(BaseModel):
+    """Описывает сумму расходов и число покупок в одном магазине."""
+
     store_name: str | None
     total_amount: AnalyticsMoney
     purchase_count: PurchaseCount
 
 
 class AnalyticsStoresResponse(BaseModel):
+    """Описывает расходы по магазинам за выбранный период и лимит списка."""
+
     period: ResolvedAnalyticsPeriod
     limit: int
     items: list[StoreAnalyticsItem]
 
 
 class TrendAnalyticsPoint(BaseModel):
+    """Описывает сумму и число покупок за один календарный интервал."""
+
     bucket_start: date = Field(
         description="Начало календарного интервала в выбранном часовом поясе; неделя начинается с понедельника."
     )
@@ -172,12 +207,16 @@ class TrendAnalyticsPoint(BaseModel):
 
 
 class AnalyticsTrendsResponse(BaseModel):
+    """Описывает динамику покупок за период с выбранным шагом группировки."""
+
     period: ResolvedAnalyticsPeriod
     group_by: TrendGroup
     points: list[TrendAnalyticsPoint]
 
 
 class AnalyticsMonthComparisonParams(BaseModel):
+    """Описывает часовой пояс для сравнения покупок по месяцам."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     timezone: str | None = Field(default=None, min_length=1, max_length=100)
@@ -185,10 +224,13 @@ class AnalyticsMonthComparisonParams(BaseModel):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
+        """Проверяет, что указанный часовой пояс есть в базе IANA."""
         return AnalyticsPeriodParams.validate_timezone(value)
 
 
 class MonthComparisonPeriods(BaseModel):
+    """Описывает границы сравниваемых месяцев и момент формирования сравнения."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     timezone: str
@@ -200,6 +242,8 @@ class MonthComparisonPeriods(BaseModel):
 
 
 class MonthComparisonTotal(BaseModel):
+    """Описывает сумму и число покупок в одном сравниваемом интервале."""
+
     start_at: AwareDatetime
     end_at: AwareDatetime = Field(description="Исключительная верхняя граница периода.")
     total_amount: AnalyticsMoney
@@ -207,6 +251,8 @@ class MonthComparisonTotal(BaseModel):
 
 
 class AnalyticsMonthComparisonResponse(BaseModel):
+    """Описывает итоги двух месяцев и изменения расходов и числа покупок."""
+
     timezone: str
     as_of: AwareDatetime
     comparison_basis: Literal["month_to_date"] = "month_to_date"
