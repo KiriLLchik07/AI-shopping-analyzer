@@ -18,8 +18,8 @@ from backend.app.db.session import SessionLocal
 from backend.app.llm.exceptions import LlmProviderError, NoConfirmedPurchasesError
 from backend.app.llm.factory import get_llm_provider
 from backend.app.llm.interface import LlmProvider
-from backend.app.services.llm_report_queue import LlmReportQueue
-from backend.app.services.llm_report_service import LlmReportService
+from backend.app.services.reports.llm_report_queue import LlmReportQueue
+from backend.app.services.reports.llm_report_service import LlmReportService
 
 logger = logging.getLogger(__name__)
 lock_engine = create_engine(

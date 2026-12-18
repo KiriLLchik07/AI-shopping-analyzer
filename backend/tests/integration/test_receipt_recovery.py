@@ -15,7 +15,7 @@ from backend.app.main import app
 from backend.app.models import Receipt, User
 from backend.app.models.enums import ProcessingStatus
 from backend.app.schemas.processing import ReceiptProcessingResult
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.receipt.receipt_processing_service import (
     ReceiptProcessingService,
     SaveProcessingOutcome,
 )

@@ -146,7 +146,7 @@ def test_old_parsing_reports_remain_readable():
 def test_pipeline_factory_uses_configured_tolerance(monkeypatch):
     from unittest.mock import Mock
 
-    from backend.app.services import receipt_pipeline
+    from backend.app.services.receipt import receipt_pipeline
 
     monkeypatch.setattr(receipt_pipeline, "get_object_storage", Mock)
     monkeypatch.setattr(receipt_pipeline, "get_image_orientation_normalizer", Mock)

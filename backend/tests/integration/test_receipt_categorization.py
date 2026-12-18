@@ -13,8 +13,8 @@ from backend.app.main import app
 from backend.app.models import Category, Receipt, ReceiptItem, User
 from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
 from backend.app.schemas.ocr import OcrResult
-from backend.app.services.receipt_pipeline import UnconfiguredReceiptPipeline
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.receipt.receipt_pipeline import UnconfiguredReceiptPipeline
+from backend.app.services.receipt.receipt_processing_service import (
     ReceiptProcessingService,
     SaveProcessingOutcome,
 )

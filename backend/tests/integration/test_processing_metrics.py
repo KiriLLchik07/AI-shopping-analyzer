@@ -18,12 +18,14 @@ from backend.app.repositories.processing_metrics_repository import (
 from backend.app.schemas.processing import ReceiptProcessingResult
 from backend.app.schemas.processing_metrics import MetricOutcome, ProcessingStage
 from backend.app.schemas.request import ReceiptItemCreateRequest
-from backend.app.services.processing_metrics_service import (
+from backend.app.services.infra.processing_metrics_service import (
     ProcessingMetricsService,
     processing_metrics,
 )
-from backend.app.services.receipt_pipeline import ReceiptPipeline
-from backend.app.services.receipt_processing_service import ReceiptProcessingService
+from backend.app.services.receipt.receipt_pipeline import ReceiptPipeline
+from backend.app.services.receipt.receipt_processing_service import (
+    ReceiptProcessingService,
+)
 from backend.app.workers import jobs, retry_policy
 from backend.app.workers.queue import queue_connection
 from backend.app.workers.receipt_dispatcher import advance_due_receipt

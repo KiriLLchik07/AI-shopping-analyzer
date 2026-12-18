@@ -26,11 +26,11 @@ from backend.app.schemas.request import (
     ReceiptListParams,
     ReceiptUpdateRequest,
 )
-from backend.app.services.object_cleanup_service import cleanup_one
-from backend.app.services.receipt_categorization_service import (
+from backend.app.services.receipt.object_cleanup_service import cleanup_one
+from backend.app.services.receipt.receipt_categorization_service import (
     ReceiptCategorizationService,
 )
-from backend.app.services.receipt_review import (
+from backend.app.services.receipt.receipt_review import (
     apply_metadata_edit,
     begin_manual_review,
     confirm,

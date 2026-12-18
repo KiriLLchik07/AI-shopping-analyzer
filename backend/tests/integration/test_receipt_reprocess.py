@@ -16,8 +16,8 @@ from backend.app.schemas.processing import ReceiptProcessingResult
 from backend.app.schemas.request import (
     ReceiptItemCreateRequest,
 )
-from backend.app.services.receipt_pipeline import ReceiptPipeline
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.receipt.receipt_pipeline import ReceiptPipeline
+from backend.app.services.receipt.receipt_processing_service import (
     ReceiptProcessingService,
     SaveProcessingOutcome,
 )

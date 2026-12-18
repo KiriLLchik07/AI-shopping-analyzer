@@ -9,7 +9,9 @@ from pydantic import ValidationError
 from backend.app.api.dependencies import analytics as dependency
 from backend.app.core.config import AnalyticsSettings
 from backend.app.schemas.analytics import AnalyticsPeriodParams, ResolvedAnalyticsPeriod
-from backend.app.services.analytics_period_service import resolve_analytics_period
+from backend.app.services.analytics.analytics_period_service import (
+    resolve_analytics_period,
+)
 
 NOW = datetime(2026, 10, 20, 12, tzinfo=UTC)
 

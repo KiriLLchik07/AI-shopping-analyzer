@@ -4,7 +4,7 @@ import pytest
 
 from backend.app.core.exceptions import BusinessRuleError
 from backend.app.schemas.items import ReceiptItemData
-from backend.app.services.receipt_arithmetic import validate_receipt_arithmetic
+from backend.app.services.receipt.receipt_arithmetic import validate_receipt_arithmetic
 
 
 def item(**values):

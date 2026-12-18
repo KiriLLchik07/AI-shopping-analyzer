@@ -6,10 +6,10 @@ from pydantic import ValidationError
 
 from backend.app.core.config import AnalyticsSettings
 from backend.app.schemas.analytics import AnalyticsMonthComparisonParams
-from backend.app.services.analytics_period_service import (
+from backend.app.services.analytics.analytics_period_service import (
     resolve_month_comparison_periods,
 )
-from backend.app.services.analytics_service import _percentage_change
+from backend.app.services.analytics.analytics_service import _percentage_change
 
 
 def resolve(now, timezone="Asia/Omsk", max_days=366):

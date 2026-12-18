@@ -20,8 +20,8 @@ from backend.app.core.logging import log_context
 from backend.app.core.receipt_processing_errors import is_processing_timeout
 from backend.app.db.session import SessionLocal
 from backend.app.schemas.processing_metrics import MetricOutcome, ProcessingStage
-from backend.app.services.processing_metrics_service import processing_metrics
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.infra.processing_metrics_service import processing_metrics
+from backend.app.services.receipt.receipt_processing_service import (
     ReceiptProcessingService,
 )
 from backend.app.storage.exception import ObjectStorageError

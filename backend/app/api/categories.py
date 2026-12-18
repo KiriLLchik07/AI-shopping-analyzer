@@ -7,7 +7,7 @@ from backend.app.api.dependencies.auth import get_current_user
 from backend.app.db.session import get_db
 from backend.app.models.user import User
 from backend.app.schemas.response import CategoryResponse
-from backend.app.services.category_service import CategoryService
+from backend.app.services.receipt.category_service import CategoryService
 
 router = APIRouter()
 

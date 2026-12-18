@@ -16,7 +16,7 @@ from backend.app.schemas.request import (
     UserLoginRequest,
     UserRegisterRequest,
 )
-from backend.app.services.session_service import (
+from backend.app.services.auth.session_service import (
     SessionIdentity,
     delete_all_user_sessions,
 )

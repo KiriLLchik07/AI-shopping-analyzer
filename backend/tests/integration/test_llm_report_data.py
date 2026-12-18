@@ -17,7 +17,7 @@ from backend.app.models.enums import ReceiptReviewStatus
 from backend.app.repositories.analytics_repository import AnalyticsRepository
 from backend.app.repositories.llm_report_data_repository import LlmReportDataRepository
 from backend.app.schemas.llm_report import MonthlyReportParams
-from backend.app.services.llm_report_data_service import LlmReportDataService
+from backend.app.services.reports.llm_report_data_service import LlmReportDataService
 
 pytestmark = pytest.mark.integration
 MONTH = MonthlyReportParams(month=date(2026, 10, 1))

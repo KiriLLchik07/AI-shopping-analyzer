@@ -12,7 +12,7 @@ from backend.app.llm.factory import get_llm_provider
 from backend.app.main import app
 from backend.app.models import LlmReport, User
 from backend.app.repositories.llm_report_repository import LlmReportRepository
-from backend.app.services.session_service import create_session
+from backend.app.services.auth.session_service import create_session
 
 pytestmark = pytest.mark.integration
 URL = "/api/llm/reports"

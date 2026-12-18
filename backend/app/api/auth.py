@@ -19,13 +19,13 @@ from backend.app.schemas.request import (
     UserRegisterRequest,
 )
 from backend.app.schemas.response import UserResponse
-from backend.app.services.auth_service import AuthService
-from backend.app.services.login_rate_limit_service import (
+from backend.app.services.auth.auth_service import AuthService
+from backend.app.services.auth.login_rate_limit_service import (
     get_retry_after,
     record_failure,
     reset_failures,
 )
-from backend.app.services.session_service import create_session, delete_session
+from backend.app.services.auth.session_service import create_session, delete_session
 
 router = APIRouter()
 logger = logging.getLogger(__name__)

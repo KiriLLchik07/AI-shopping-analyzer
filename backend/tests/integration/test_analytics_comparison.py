@@ -12,7 +12,7 @@ from backend.app.db.session import SessionLocal, engine
 from backend.app.main import app
 from backend.app.models import Receipt, ReceiptItem, User
 from backend.app.models.enums import ReceiptReviewStatus
-from backend.app.services.analytics_period_service import (
+from backend.app.services.analytics.analytics_period_service import (
     resolve_month_comparison_periods,
 )
 

@@ -13,7 +13,7 @@ from backend.app.core.config import setting
 from backend.app.core.security import hash_password, verify_password
 from backend.app.main import app
 from backend.app.models.user import User
-from backend.app.services.session_service import create_session, redis_client
+from backend.app.services.auth.session_service import create_session, redis_client
 
 pytestmark = pytest.mark.integration
 
@@ -380,7 +380,7 @@ def test_legacy_session_is_revoked_even_if_redis_entry_remains(
 
     assert client.get("/api/auth/me").status_code == 200
     monkeypatch.setattr(
-        "backend.app.services.auth_service.delete_all_user_sessions",
+        "backend.app.services.auth.auth_service.delete_all_user_sessions",
         lambda user_id: None,
     )
     assert (
@@ -453,7 +453,7 @@ def test_concurrent_registration_rejects_duplicate_email(
         return response.status_code
 
     monkeypatch.setattr(
-        "backend.app.services.auth_service.hash_password", synchronized_hash
+        "backend.app.services.auth.auth_service.hash_password", synchronized_hash
     )
     email = USER_PAYLOAD["user_mail"]
     with ThreadPoolExecutor(max_workers=2) as executor:

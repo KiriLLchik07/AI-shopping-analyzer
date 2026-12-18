@@ -13,11 +13,11 @@ from backend.app.main import app
 from backend.app.models import Receipt, ReceiptItem, User
 from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
 from backend.app.schemas.processing import ReceiptProcessingResult
-from backend.app.services.receipt_processing_service import (
+from backend.app.services.receipt.receipt_processing_service import (
     ReceiptProcessingService,
     SaveProcessingOutcome,
 )
-from backend.app.services.receipt_service import ReceiptService
+from backend.app.services.receipt.receipt_service import ReceiptService
 
 pytestmark = pytest.mark.integration
 

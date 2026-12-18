@@ -31,9 +31,11 @@ from backend.app.schemas.response import (
     ReceiptReprocessResponse,
     ReceiptResponse,
 )
-from backend.app.services.receipt_processing_service import ReceiptProcessingService
-from backend.app.services.receipt_service import ReceiptService
-from backend.app.services.receipt_upload_service import ReceiptUploadService
+from backend.app.services.receipt.receipt_processing_service import (
+    ReceiptProcessingService,
+)
+from backend.app.services.receipt.receipt_service import ReceiptService
+from backend.app.services.receipt.receipt_upload_service import ReceiptUploadService
 from backend.app.storage.factory import get_object_storage
 from backend.app.storage.interface import ObjectStorage
 from backend.app.workers.queue import receipt_job_id

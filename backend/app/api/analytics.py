@@ -23,7 +23,7 @@ from backend.app.schemas.analytics import (
     AnalyticsTrendsParams,
     AnalyticsTrendsResponse,
 )
-from backend.app.services.analytics_service import AnalyticsService
+from backend.app.services.analytics.analytics_service import AnalyticsService
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 Database = Annotated[Session, Depends(get_db)]

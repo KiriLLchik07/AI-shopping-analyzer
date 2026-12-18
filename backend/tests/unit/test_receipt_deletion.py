@@ -19,8 +19,8 @@ from backend.app.core.exceptions import (
 from backend.app.db.session import get_db
 from backend.app.models.object_cleanup_task import ObjectCleanupTask
 from backend.app.models.receipt import Category, Receipt, ReceiptItem
-from backend.app.services.object_cleanup_service import cleanup_one
-from backend.app.services.receipt_service import ReceiptService
+from backend.app.services.receipt.object_cleanup_service import cleanup_one
+from backend.app.services.receipt.receipt_service import ReceiptService
 from backend.app.storage.exception import ObjectStorageError
 from backend.app.storage.factory import get_object_storage
 

@@ -5,7 +5,7 @@ import pytest
 from redis.exceptions import RedisError
 
 from backend.app.schemas.processing_metrics import MetricOutcome, ProcessingStage
-from backend.app.services import processing_metrics_service as module
+from backend.app.services.infra import processing_metrics_service as module
 
 
 @pytest.mark.parametrize("failure", [False, True])

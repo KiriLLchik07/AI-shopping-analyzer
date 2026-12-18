@@ -22,7 +22,7 @@ from backend.app.schemas.llm_report import (
     LlmReportResponse,
     MonthlyReportParams,
 )
-from backend.app.services.llm_report_data_service import LlmReportDataService
+from backend.app.services.reports.llm_report_data_service import LlmReportDataService
 
 logger = logging.getLogger(__name__)
 

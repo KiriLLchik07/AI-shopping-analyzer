@@ -15,8 +15,8 @@ from backend.app.schemas.llm_report import (
     LlmReportResponse,
     MonthlyReportParams,
 )
-from backend.app.services.llm_report_queue import LlmReportQueue
-from backend.app.services.llm_report_read_service import LlmReportReadService
+from backend.app.services.reports.llm_report_queue import LlmReportQueue
+from backend.app.services.reports.llm_report_read_service import LlmReportReadService
 
 router = APIRouter(prefix="/api/llm/reports", tags=["llm"])
 

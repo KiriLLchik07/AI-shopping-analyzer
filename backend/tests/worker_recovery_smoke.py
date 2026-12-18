@@ -16,7 +16,7 @@ from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
 from backend.app.schemas.ocr import OcrFragment, OcrResult
 from backend.app.schemas.processing import ReceiptProcessingResult
 from backend.app.schemas.request import ReceiptItemCreateRequest
-from backend.app.services.receipt_pipeline import ReceiptPipeline
+from backend.app.services.receipt.receipt_pipeline import ReceiptPipeline
 from backend.app.workers import jobs
 from backend.app.workers.queue import queue_connection, receipt_job_id, receipt_queue
 from backend.app.workers.receipt_dispatcher import advance_due_receipt

@@ -14,7 +14,7 @@ from backend.app.image_processing.orientation import (
 )
 from backend.app.schemas.orientation import OrientationDecision, OrientationReport
 from backend.app.schemas.processing import ReceiptProcessingInput
-from backend.app.services.receipt_pipeline import UnconfiguredReceiptPipeline
+from backend.app.services.receipt.receipt_pipeline import UnconfiguredReceiptPipeline
 from backend.app.storage.exception import ObjectStorageError
 from backend.app.storage.s3_storage import S3ObjectStorage
 

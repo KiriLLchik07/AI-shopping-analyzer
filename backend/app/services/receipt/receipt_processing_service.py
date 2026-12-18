@@ -28,10 +28,10 @@ from backend.app.schemas.processing import (
     ReceiptProcessingResult,
     ReceiptProcessTicket,
 )
-from backend.app.services.receipt_categorization_service import (
+from backend.app.services.receipt.receipt_categorization_service import (
     ReceiptCategorizationService,
 )
-from backend.app.services.receipt_review import (
+from backend.app.services.receipt.receipt_review import (
     invalidate_confirmation,
     mark_ready_for_review,
 )
