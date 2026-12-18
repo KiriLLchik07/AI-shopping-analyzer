@@ -2,12 +2,16 @@ from enum import StrEnum
 
 
 class ReceiptReviewStatus(StrEnum):
+    """Описывает пользовательские статусы проверки и подтверждения чека."""
+
     DRAFT = "draft"
     NEEDS_REVIEW = "needs_review"
     CONFIRMED = "confirmed"
 
 
 class ProcessingStatus(StrEnum):
+    """Описывает технические этапы и исходы автоматической обработки чека."""
+
     PENDING_DISPATCH = "pending_dispatch"
     QUEUED = "queued"
     PREPROCESSING = "preprocessing"

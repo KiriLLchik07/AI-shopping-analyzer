@@ -10,10 +10,17 @@ from backend.app.schemas.llm_report import MonthlyReportData, MonthlyReportResul
 
 
 class MonthlyReportGenerator:
+    """Составляет месячный отчёт по агрегатам подтверждённых покупок."""
+
     def __init__(self, provider: LlmProvider) -> None:
+        """Сохраняет провайдер LLM для генерации отчётов."""
         self.provider = provider
 
     def generate(self, data: MonthlyReportData) -> MonthlyReportResult:
+        """
+        Генерирует месячный отчёт и проверяет уникальность рекомендаций.
+        Отклоняет запрос, если за месяц нет подтверждённых покупок.
+        """
         data = MonthlyReportData.model_validate(data)
         if data.current.purchase_count == 0:
             raise NoConfirmedPurchasesError(

@@ -8,6 +8,8 @@ from backend.app.db.base import Base
 
 
 class ObjectCleanupTask(Base):
+    """Хранит идентификатор чека и ключ изображения, ожидающего удаления."""
+
     __tablename__ = "object_cleanup_tasks"
 
     receipt_id: Mapped[UUID] = mapped_column(

@@ -16,6 +16,7 @@ router = APIRouter()
 
 @router.get("/health/live", response_model=HealthLiveResponse)
 def check_live_backend() -> HealthLiveResponse:
+    """Подтверждает, что сервер приложения отвечает на запросы."""
     return HealthLiveResponse(status="ok")
 
 
@@ -24,6 +25,7 @@ def check_infra_ready(
     response: Response,
     object_storage: Annotated[ObjectStorage, Depends(get_object_storage)],
 ) -> HealthReadyResponse:
+    """Проверяет PostgreSQL, Redis и MinIO и возвращает статус готовности."""
     checks = HealthService(object_storage).check_ready()
     is_ready = all(checks.values())
 

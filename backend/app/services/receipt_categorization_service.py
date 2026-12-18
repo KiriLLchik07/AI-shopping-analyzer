@@ -9,13 +9,17 @@ from backend.app.schemas.items import ReceiptItemData
 
 
 class ReceiptCategorizationService:
+    """Подбирает категории для позиций чека и сверяет их со справочником."""
+
     def __init__(self, session: Session) -> None:
+        """Создаёт репозиторий категорий и классификатор по ключевым словам."""
         self.repository = CategoryRepository(session)
         self.categorizer = KeywordCategorizer()
 
     def suggest_items(
         self, items: Sequence[ReceiptItemData]
     ) -> tuple[ReceiptItemData, ...]:
+        """Добавляет предложенные категории и данные сопоставления к позициям."""
         if not items:
             return ()
         suggestions = [

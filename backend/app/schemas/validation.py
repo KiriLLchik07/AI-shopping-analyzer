@@ -10,6 +10,7 @@ email_adapter = TypeAdapter(EmailStr)
 
 
 def validate_timezone_name(value: str) -> str:
+    """Проверяет, что название соответствует часовому поясу из базы IANA."""
     try:
         ZoneInfo(value)
     except (ZoneInfoNotFoundError, ValueError) as error:
@@ -18,6 +19,7 @@ def validate_timezone_name(value: str) -> str:
 
 
 def normalize_email(value: object) -> object:
+    """Убирает краевые пробелы и нормализует регистр адреса электронной почты."""
     if isinstance(value, str):
         return value.strip().casefold()
 
@@ -25,6 +27,7 @@ def normalize_email(value: object) -> object:
 
 
 def validate_registration_password(password: str):
+    """Отклоняет пароль, состоящий только из пробельных символов."""
     if password.isspace():
         raise ValueError("Пароль не может быть пустым!")
     return password
@@ -37,6 +40,7 @@ NormalizedEmail = Annotated[
 
 
 def validate_registration_email(value: str) -> str:
+    """Проверяет адрес электронной почты и поддерживаемый формат регистрации."""
     email = email_adapter.validate_python(value)
     if re.fullmatch(USER_MAIL_PATTERN, email) is None:
         raise ValueError("Укажите адрес электронной почты в поддерживаемом формате.")

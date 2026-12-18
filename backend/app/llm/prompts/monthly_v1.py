@@ -22,6 +22,7 @@ schema_version должен быть monthly-report-v1. Дай от 3 до 5 к�
 
 
 def build_monthly_request(data: MonthlyReportData) -> LlmRequest:
+    """Формирует запрос к модели из шаблона и проверенных агрегатов покупок."""
     validated = MonthlyReportData.model_validate(data)
     return LlmRequest(
         prompt_version=PROMPT_VERSION,

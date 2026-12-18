@@ -14,6 +14,7 @@ def check_receipt_totals(
     *,
     tolerance: Decimal = Decimal("0.05"),
 ) -> tuple[ReceiptTotalsCheck, tuple[str, ...]]:
+    """Сверяет сумму позиций с итогом чека и учитывает заданный допуск."""
     if not tolerance.is_finite() or tolerance < 0:
         raise ValueError("Totals tolerance must be finite and non-negative")
 

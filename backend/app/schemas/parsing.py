@@ -12,6 +12,8 @@ Confidence = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
 class ParsedReceiptItem(BaseModel):
+    """Описывает извлечённые поля позиции чека и уверенность OCR."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     raw_name: NonBlankText
@@ -25,6 +27,8 @@ class ParsedReceiptItem(BaseModel):
 
 
 class TotalsCheckStatus(StrEnum):
+    """Описывает результаты сверки итоговой суммы с суммой позиций."""
+
     MATCHED = "matched"
     WITHIN_TOLERANCE = "within_tolerance"
     MISMATCH = "mismatch"
@@ -34,6 +38,8 @@ class TotalsCheckStatus(StrEnum):
 
 
 class ReceiptTotalsCheck(BaseModel):
+    """Описывает результат сверки, расхождение, допуск и полноту сумм позиций."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     status: TotalsCheckStatus
@@ -45,6 +51,8 @@ class ReceiptTotalsCheck(BaseModel):
 
 
 class ReceiptParsingReport(BaseModel):
+    """Описывает извлечённые реквизиты чека, предупреждения и сверку итогов."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     store_name: NonBlankText | None = None
@@ -56,5 +64,7 @@ class ReceiptParsingReport(BaseModel):
 
 
 class ReceiptParsingResult(ReceiptParsingReport):
+    """Описывает результат разбора с исходным текстом OCR и позициями."""
+
     raw_ocr_text: str
     items: tuple[ParsedReceiptItem, ...] = ()

@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 def _set_session_cookie(response: Response, session_id: str) -> None:
+    """Устанавливает cookie с идентификатором сессии и сроком её действия."""
     response.set_cookie(
         key="session_id",
         value=session_id,
@@ -50,6 +51,7 @@ def auth_login(
     response: Response,
     db_session: Annotated[Session, Depends(get_db)],
 ) -> UserResponse:
+    """Проверяет учётные данные с учётом лимита попыток и создаёт сессию."""
     client_ip = request.client.host if request.client else "unknown"
     retry_after = get_retry_after(payload.user_mail, client_ip)
     if retry_after is not None:
@@ -80,12 +82,14 @@ def register_user(
     payload: UserRegisterRequest,
     db_session: Annotated[Session, Depends(get_db)],
 ) -> UserResponse:
+    """Регистрирует пользователя и возвращает данные созданной учётной записи."""
     user = AuthService(db_session).register_user(payload)
     return UserResponse.model_validate(user)
 
 
 @router.post("/api/logout", status_code=204)
 def logout(response: Response, session_id: Annotated[str | None, Cookie()] = None):
+    """Завершает сессию пользователя и удаляет её cookie."""
     if session_id:
         delete_session(session_id)
 
@@ -96,6 +100,7 @@ def logout(response: Response, session_id: Annotated[str | None, Cookie()] = Non
 def get_me(
     user: Annotated[User, Depends(get_current_user)],
 ) -> UserResponse:
+    """Возвращает данные текущего пользователя."""
     return UserResponse.model_validate(user)
 
 
@@ -106,6 +111,7 @@ def change_password(
     user: Annotated[User, Depends(get_current_user)],
     db_session: Annotated[Session, Depends(get_db)],
 ) -> None:
+    """Меняет пароль и обновляет сессию или удаляет её cookie при сбое Redis."""
     identity = AuthService(db_session).change_password(user, payload)
     try:
         session_id = create_session(identity.user_id, identity.version)

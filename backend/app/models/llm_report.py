@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 
 class LlmReport(Base):
+    """Хранит отчёт о покупках, исходные агрегаты и сведения о генерации."""
+
     __tablename__ = "llm_reports"
 
     report_id: Mapped[UUID] = mapped_column(

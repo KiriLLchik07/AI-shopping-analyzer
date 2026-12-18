@@ -6,6 +6,9 @@ Create Date: 2026-08-28 23:57:29.484782
 
 """
 
+# Заполняет справочник стандартными категориями.
+# Вычисляет стабильный UUID каждой категории по её названию.
+
 from collections.abc import Sequence
 from uuid import NAMESPACE_URL, uuid5
 

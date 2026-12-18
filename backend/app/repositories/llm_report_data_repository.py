@@ -14,7 +14,10 @@ from backend.app.schemas.llm_report import (
 
 
 class LlmReportDataRepository:
+    """Собирает данные покупок для генерации отчётов."""
+
     def __init__(self, session: Session) -> None:
+        """Сохраняет сессию и создаёт репозиторий аналитики для неё."""
         self.session = session
         self.analytics = AnalyticsRepository(session)
 
@@ -24,6 +27,12 @@ class LlmReportDataRepository:
         current: ResolvedAnalyticsPeriod,
         previous: ResolvedAnalyticsPeriod,
     ) -> MonthlyReportData:
+        """
+        Собирает данные для месячного отчёта пользователя.
+
+        Возвращает сводки двух месяцев, категории и недельную динамику
+        выбранного месяца, а также активные пользовательские правила.
+        """
         categories = self.analytics.categories(user_id, current)
         rules = self.session.scalars(
             select(UserRule.rule_text)

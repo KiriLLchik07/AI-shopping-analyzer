@@ -12,6 +12,8 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
 class CorsSettings(BaseSettings):
+    """Описывает список источников, которым разрешены кросс-доменные запросы."""
+
     allow_origins: tuple[str, ...] = ("http://localhost:5173",)
 
     model_config = SettingsConfigDict(
@@ -25,6 +27,7 @@ class CorsSettings(BaseSettings):
     @field_validator("allow_origins")
     @classmethod
     def validate_origins(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        """Проверяет источники HTTP и HTTPS и удаляет дубликаты."""
         for value in values:
             parsed = urlsplit(value)
             if (
@@ -45,6 +48,8 @@ class CorsSettings(BaseSettings):
 
 
 class ImageSettings(BaseSettings):
+    """Описывает параметры обработки изображений и срок действия ссылок."""
+
     orientation_apply_model_rotation: bool = False
     orientation_min_confidence: float = Field(
         default=0.8, ge=0, le=1, allow_inf_nan=False
@@ -72,6 +77,8 @@ class ImageSettings(BaseSettings):
 
 
 class OcrSettings(BaseSettings):
+    """Описывает локальные модели OCR и параметры их запуска."""
+
     model_dir: Path = BACKEND_ROOT / "models" / "ocr"
     detection_model_name: str = "PP-OCRv5_mobile_det"
     recognition_model_name: str = "cyrillic_PP-OCRv5_mobile_rec"
@@ -92,6 +99,8 @@ class OcrSettings(BaseSettings):
 
 
 class MetricsSettings(BaseSettings):
+    """Описывает доступ к метрикам, срок хранения и тайм-аут Redis."""
+
     access_token: SecretStr | None = None
     retention_days: int = Field(default=30, ge=1, le=365)
     redis_timeout_seconds: float = Field(default=0.2, gt=0, le=2, allow_inf_nan=False)
@@ -105,6 +114,8 @@ class MetricsSettings(BaseSettings):
 
 
 class AnalyticsSettings(BaseSettings):
+    """Описывает часовой пояс и предельную длину периода аналитики."""
+
     timezone: str = "Asia/Omsk"
     max_period_days: int = Field(default=366, ge=1, le=36600)
 
@@ -118,6 +129,7 @@ class AnalyticsSettings(BaseSettings):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str) -> str:
+        """Проверяет, что часовой пояс аналитики есть в базе IANA."""
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as error:
@@ -126,6 +138,8 @@ class AnalyticsSettings(BaseSettings):
 
 
 class LlmSettings(BaseSettings):
+    """Описывает подключение к локальному Ollama и параметры генерации отчётов."""
+
     provider: Literal["ollama"] = "ollama"
     base_url: str = "http://127.0.0.1:11434"
     model_name: str = Field(
@@ -158,6 +172,7 @@ class LlmSettings(BaseSettings):
     @field_validator("base_url")
     @classmethod
     def validate_local_url(cls, value: str) -> str:
+        """Проверяет адрес локального Ollama и удаляет завершающую косую черту."""
         parsed = urlsplit(value)
         if (
             parsed.scheme not in {"http", "https"}
@@ -178,6 +193,7 @@ class LlmSettings(BaseSettings):
     @field_validator("model_name")
     @classmethod
     def reject_cloud_model(cls, value: str) -> str:
+        """Отклоняет имена моделей с маркером :cloud."""
         if ":cloud" in value.lower():
             raise ValueError(
                 "Cloud models are not supported by the local Ollama provider"
@@ -187,12 +203,15 @@ class LlmSettings(BaseSettings):
     @field_validator("retry_intervals_seconds")
     @classmethod
     def validate_backoff(cls, value: tuple[float, ...]) -> tuple[float, ...]:
+        """Проверяет, что интервалы повторов запросов к LLM не убывают."""
         if any(a > b for a, b in itertools.pairwise(value)):
             raise ValueError("LLM retry intervals must be non-decreasing")
         return value
 
 
 class ParsingSettings(BaseSettings):
+    """Описывает часовой пояс при разборе чека и допустимое расхождение сумм."""
+
     timezone: str | None = None
     total_tolerance: Decimal = Field(
         default=Decimal("0.05"),
@@ -212,6 +231,7 @@ class ParsingSettings(BaseSettings):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:
+        """Проверяет указанный часовой пояс разбора чека по базе IANA."""
         if value is not None:
             try:
                 ZoneInfo(value)
@@ -221,6 +241,8 @@ class ParsingSettings(BaseSettings):
 
 
 class Settings(BaseSettings):
+    """Описывает настройки хранилищ, сессий, входа и повторной обработки чеков."""
+
     database_url: str
     redis_url: str
     session_ttl_seconds: PositiveInt = 604800
@@ -246,6 +268,7 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def validate_database_url(cls, value: str) -> str:
+        """Проверяет, что адрес PostgreSQL указывает на драйвер psycopg."""
         if not value.startswith("postgresql+psycopg://"):
             raise ValueError("DATABASE_URL должен использовать postgresql+psycopg://")
         return value
@@ -253,6 +276,7 @@ class Settings(BaseSettings):
     @field_validator("redis_url")
     @classmethod
     def validate_redis_url(cls, value: str) -> str:
+        """Проверяет, что адрес Redis начинается со схемы redis или rediss."""
         if not value.startswith(("redis://", "rediss://")):
             raise ValueError("REDIS_URL должен использовать redis:// or rediss://")
         return value
@@ -262,6 +286,7 @@ class Settings(BaseSettings):
     def validate_receipt_retry_intervals(
         cls, value: tuple[int, ...]
     ) -> tuple[int, ...]:
+        """Проверяет порядок интервалов повторов и ограничивает каждый сутками."""
         if any(current > following for current, following in itertools.pairwise(value)):
             raise ValueError("RECEIPT_RETRY_INTERVALS_SECONDS must be non-decreasing")
 

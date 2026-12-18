@@ -4,8 +4,10 @@ from backend.app.services.llm_report_read_service import LlmReportReadService
 
 
 def get_llm_report_queue() -> LlmReportQueue:
+    """Создаёт очередь генерации отчётов с фабрикой сессий базы данных."""
     return LlmReportQueue(SessionLocal)
 
 
 def get_llm_report_read_service() -> LlmReportReadService:
+    """Создаёт сервис чтения отчётов с фабрикой сессий базы данных."""
     return LlmReportReadService(SessionLocal)

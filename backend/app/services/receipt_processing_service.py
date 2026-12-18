@@ -43,6 +43,11 @@ RECOVERY_GRACE_SECONDS = 60
 def record_processing_failure(
     receipt: Receipt, error: BaseException | None, *, retryable: bool
 ) -> None:
+    """
+    Записывает безопасное сообщение о сбое обработки.
+
+    Планирует повтор при временной ошибке, пока доступен лимит попыток.
+    """
     safe_error = get_safe_processing_error(
         error if isinstance(error, Exception) else None
     )
@@ -62,6 +67,8 @@ def record_processing_failure(
 
 
 class SaveProcessingOutcome(StrEnum):
+    """Описывает исход сохранения результата обработки чека."""
+
     SAVED = "saved"
     ALREADY_SAVED = "already_saved"
     RECEIPT_DELETED = "receipt_deleted"
@@ -69,12 +76,16 @@ class SaveProcessingOutcome(StrEnum):
 
 
 class ReceiptProcessingService:
+    """Управляет переходами обработки чека и сохранением её результатов."""
+
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        """Сохраняет фабрику сессий для транзакций обработки чека."""
         self.session_factory = session_factory
 
     def prepare_process(
         self, receipt_id: UUID, user_id: UUID, replace_items: bool
     ) -> ReceiptProcessTicket:
+        """Регистрирует ручной повтор после сбоя и проверяет лимит и замену позиций."""
         with self.session_factory.begin() as session:
             repository = ReceiptProcessingRepository(session)
             receipt = repository.get_for_update(receipt_id, user_id)
@@ -115,6 +126,7 @@ class ReceiptProcessingService:
     def start_processing(
         self, receipt_id: UUID, processing_version: int = 1
     ) -> ReceiptProcessingInput | None:
+        """Начинает актуальную попытку и загружает сохранённый OCR при его наличии."""
         with self.session_factory.begin() as session:
             repository = ReceiptProcessingRepository(session)
             receipt = repository.get_for_update(receipt_id)
@@ -172,7 +184,7 @@ class ReceiptProcessingService:
         processing_version: int = 1,
         orientation_report: OrientationReport | None = None,
     ) -> bool:
-
+        """Выполняет допустимый переход, если версия и текущий этап совпадают."""
         allowed_transitions = {
             (ProcessingStatus.PREPROCESSING, ProcessingStatus.OCR_PROCESSING),
             (ProcessingStatus.OCR_PROCESSING, ProcessingStatus.PARSING),
@@ -218,6 +230,7 @@ class ReceiptProcessingService:
         result: OcrResult,
         processing_version: int = 1,
     ) -> bool:
+        """Сохраняет OCR для актуальной попытки и переводит чек к разбору."""
         with self.session_factory.begin() as session:
             repository = ReceiptProcessingRepository(session)
             receipt = repository.get_for_update(receipt_id)
@@ -240,6 +253,7 @@ class ReceiptProcessingService:
         *,
         retryable: bool = False,
     ) -> bool:
+        """Регистрирует сбой, если указанная попытка ещё выполняется."""
         with self.session_factory.begin() as session:
             receipt = ReceiptProcessingRepository(session).get_for_update(receipt_id)
             if (
@@ -258,7 +272,11 @@ class ReceiptProcessingService:
         result: ReceiptProcessingResult,
         processing_version: int = 1,
     ) -> SaveProcessingOutcome:
+        """Сохраняет разобранный чек и переводит его на проверку.
 
+        Проверяет версию задачи и ревизию позиций, чтобы сохранить правки
+        пользователя, внесённые после начала обработки.
+        """
         with self.session_factory.begin() as session:
             repository = ReceiptProcessingRepository(session)
             receipt = repository.get_for_update(receipt_id)

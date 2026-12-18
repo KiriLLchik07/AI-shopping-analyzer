@@ -1,3 +1,6 @@
+# Добавляет список реквизитов чека, изменённых вручную.
+# По умолчанию список пуст.
+
 import sqlalchemy as sa
 from alembic import op
 

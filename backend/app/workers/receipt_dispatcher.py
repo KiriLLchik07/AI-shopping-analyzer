@@ -35,6 +35,7 @@ DATABASE_RETRY_WAIT_SECONDS = 5
 
 
 def _check_queued_receipt(receipt: Receipt, now: datetime) -> None:
+    """Сверяет статус RQ и выбирает дальнейшее действие для задачи чека."""
     job_id = receipt_job_id(receipt.receipt_id, receipt.processing_version)
     try:
         job = Job.fetch(job_id, connection=dispatch_connection)
@@ -61,6 +62,12 @@ def _check_queued_receipt(receipt: Receipt, now: datetime) -> None:
 
 
 def advance_due_receipt() -> bool:
+    """
+    Продвигает одну запись чека, для которой наступил срок обработки.
+
+    Отправляет задачу в очередь, проверяет её состояние или фиксирует
+    истечение срока уже выполняющейся попытки.
+    """
     now = datetime.now(UTC)
     with SessionLocal.begin() as session:
         receipt = session.scalar(
@@ -125,10 +132,12 @@ def advance_due_receipt() -> bool:
 
 
 async def _run_dispatcher() -> None:
+    """Продвигает задачи чеков в цикле и восстанавливает обработчики сигналов."""
     loop = asyncio.get_running_loop()
     stop = asyncio.Event()
 
     def request_stop(_signum: int, _frame: FrameType | None) -> None:
+        """Передаёт сигнал остановки в цикл событий."""
         loop.call_soon_threadsafe(stop.set)
 
     previous_sigterm = signal(SIGTERM, request_stop)
@@ -151,6 +160,7 @@ async def _run_dispatcher() -> None:
 
 
 def main() -> None:
+    """Настраивает журнал и запускает диспетчер обработки чеков."""
     configure_logging()
     asyncio.run(_run_dispatcher())
 

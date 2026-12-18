@@ -4,6 +4,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class OcrFragment(BaseModel):
+    """Описывает распознанный фрагмент текста и его оценку уверенности."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     text: str = Field(min_length=1, pattern=r"\S")
@@ -11,6 +13,8 @@ class OcrFragment(BaseModel):
 
 
 class OcrResult(BaseModel):
+    """Описывает итог распознавания с исходным текстом и детализацией по фрагментам."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     raw_text: str
@@ -20,6 +24,7 @@ class OcrResult(BaseModel):
 
     @model_validator(mode="after")
     def validate_fragment_alignment(self) -> Self:
+        """Проверяет, что фрагменты воспроизводят исходный текст OCR по порядку."""
         if self.fragments and self.raw_text != "\n".join(
             part.text for part in self.fragments
         ):

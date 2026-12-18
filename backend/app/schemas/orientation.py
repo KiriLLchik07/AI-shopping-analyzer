@@ -6,12 +6,16 @@ Angle = Literal[0, 90, 180, 270]
 
 
 class OrientationPrediction(BaseModel):
+    """Описывает предложенный угол поворота и уверенность детектора."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
     correction_angle: Angle
     confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
 
 
 class OrientationDecision(BaseModel):
+    """Описывает принятое решение о повороте, его причину и прогнозы детектора."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
     accepted: bool
     correction_angle: Angle | None
@@ -26,12 +30,15 @@ class OrientationDecision(BaseModel):
 
     @model_validator(mode="after")
     def validate_angle(self) -> Self:
+        """Проверяет, что угол задан только для принятого решения."""
         if self.accepted != (self.correction_angle is not None):
             raise ValueError("Only accepted decisions must have an angle")
         return self
 
 
 class OrientationReport(BaseModel):
+    """Описывает коррекцию по EXIF, применённый поворот и необходимость проверки."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
     exif_corrected: bool
     decision: OrientationDecision

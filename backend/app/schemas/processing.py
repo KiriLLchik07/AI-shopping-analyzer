@@ -9,12 +9,16 @@ from backend.app.schemas.parsing import ReceiptParsingResult
 
 
 class ReceiptPreprocessingResult(BaseModel):
+    """Описывает подготовленное изображение чека и отчёт о его ориентации."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
     image: bytes
     orientation_report: OrientationReport | None = None
 
 
 class ReceiptProcessingResult(BaseModel):
+    """Описывает итог обработки чека с распознанным текстом и позициями."""
+
     model_config = ConfigDict(extra="forbid")
     raw_ocr_text: str | None = None
     items: tuple[ReceiptItemData, ...]
@@ -22,6 +26,8 @@ class ReceiptProcessingResult(BaseModel):
 
 
 class ReceiptProcessingInput(BaseModel):
+    """Описывает исходные данные чека и ранее сохранённый результат OCR."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     receipt_id: UUID
@@ -30,6 +36,8 @@ class ReceiptProcessingInput(BaseModel):
 
 
 class ReceiptProcessTicket(BaseModel):
+    """Описывает идентификатор чека и версию задачи обработки."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     receipt_id: UUID

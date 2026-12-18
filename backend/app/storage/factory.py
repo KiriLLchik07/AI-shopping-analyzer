@@ -10,6 +10,7 @@ from backend.app.storage.s3_storage import S3ObjectStorage
 
 @lru_cache(maxsize=1)
 def get_object_storage() -> ObjectStorage:
+    """Создаёт и кэширует S3-хранилище с отдельным клиентом для внешних ссылок."""
     config = Config(
         signature_version="s3v4",
         s3={"addressing_style": "path"},

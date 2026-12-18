@@ -5,6 +5,7 @@ from backend.app.schemas.ocr import OcrResult
 
 
 def ocr_line_confidences(result: OcrResult) -> dict[int, float]:
+    """Сопоставляет строкам текста минимальную уверенность пересекающих их фрагментов."""
     spans = []
     offset = 0
     for part in result.fragments:
@@ -33,6 +34,7 @@ def ocr_line_confidences(result: OcrResult) -> dict[int, float]:
 def item_ocr_confidence(
     source_lines: Iterable[int], line_confidences: Mapping[int, float] | None
 ) -> float | None:
+    """Возвращает минимальную уверенность при наличии оценок для всех строк позиции."""
     if line_confidences is None:
         return None
     scores = []

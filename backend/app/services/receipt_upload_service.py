@@ -24,12 +24,15 @@ logger = logging.getLogger(__name__)
 
 
 class ReceiptUploadService:
+    """Принимает фото чека и согласует его загрузку с записью в базе."""
+
     def __init__(
         self,
         db_session: Session,
         object_storage: ObjectStorage,
         cleanup_session_factory: sessionmaker[Session],
     ) -> None:
+        """Сохраняет сессию, объектное хранилище и фабрику сессий для очистки."""
         self.db_session = db_session
         self.object_storage = object_storage
         self.repository = ReceiptRepository(db_session)
@@ -40,6 +43,11 @@ class ReceiptUploadService:
         user_id: UUID,
         file: BinaryIO,
     ) -> Receipt:
+        """
+        Проверяет и загружает фото, затем фиксирует запись чека.
+
+        Регистрирует задачу очистки до загрузки на случай сбоя операции.
+        """
         data = self._read_file(file)
         extension, content_type = self._validate_image(data)
 
@@ -100,6 +108,7 @@ class ReceiptUploadService:
 
     @staticmethod
     def _read_file(file: BinaryIO) -> bytes:
+        """Читает файл с начала и проверяет, что он непустой и укладывается в лимит."""
         file.seek(0)
 
         data = file.read(image_settings.max_upload_bytes + 1)
@@ -116,6 +125,7 @@ class ReceiptUploadService:
 
     @staticmethod
     def _validate_image(data: bytes) -> tuple[str, str]:
+        """Проверяет формат, размер и целостность однокадрового изображения."""
         try:
             with Image.open(BytesIO(data)) as image:
                 image_format = image.format
@@ -154,17 +164,20 @@ class ReceiptUploadService:
         return image_settings.formats[image_format]
 
     def _rollback(self) -> None:
+        """Откатывает транзакцию загрузки и журналирует ошибку отката."""
         try:
             self.db_session.rollback()
         except SQLAlchemyError:
             logger.exception("Failed to roll back receipt transaction")
 
     def _delete_object(self, object_key: str) -> None:
+        """Удаляет объект из хранилища и журналирует сбой очистки."""
         try:
             self.object_storage.delete(object_key)
         except ObjectStorageError:
             logger.exception("Failed to clean up receipt image %s", object_key)
 
     def _registry_cleanup_task(self, receipt_id: UUID, object_key: str) -> None:
+        """Сохраняет задачу очистки изображения в отдельной транзакции."""
         with self.cleanup_session_factory.begin() as session:
             session.add(ObjectCleanupTask(receipt_id=receipt_id, object_key=object_key))

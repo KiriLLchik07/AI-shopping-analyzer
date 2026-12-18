@@ -11,6 +11,8 @@ from backend.app.schemas.parsing import ReceiptParsingReport
 
 
 class UserResponse(BaseModel):
+    """Описывает данные профиля, возвращаемые пользователю."""
+
     user_id: UUID
     user_name: str
     user_surname: str
@@ -27,21 +29,29 @@ class UserResponse(BaseModel):
 
 
 class HealthLiveResponse(BaseModel):
+    """Описывает ответ проверки доступности процесса приложения."""
+
     status: Literal["ok"]
 
 
 class HealthServicesResponse(BaseModel):
+    """Описывает доступность PostgreSQL, Redis и MinIO."""
+
     postgresql: bool
     redis: bool
     minio: bool
 
 
 class HealthReadyResponse(BaseModel):
+    """Описывает готовность приложения и результаты проверок его сервисов."""
+
     status: Literal["ok", "unavailable"]
     services: HealthServicesResponse
 
 
 class ReceiptResponse(BaseModel):
+    """Описывает реквизиты чека, результаты распознавания и текущие статусы."""
+
     receipt_id: UUID
     receipt_user_id: UUID
     store_name: str | None
@@ -70,6 +80,8 @@ class ReceiptResponse(BaseModel):
 
 
 class ReceiptListResponse(BaseModel):
+    """Описывает страницу списка чеков и общее число результатов."""
+
     items: list[ReceiptResponse]
     page: int
     page_size: int
@@ -78,6 +90,8 @@ class ReceiptListResponse(BaseModel):
 
 
 class ReceiptItemResponse(BaseModel):
+    """Описывает позицию чека, её суммы и сведения о назначении категории."""
+
     model_config = ConfigDict(from_attributes=True)
 
     receipt_item_id: UUID
@@ -110,10 +124,14 @@ class ReceiptItemResponse(BaseModel):
 
 
 class ReceiptDetailResponse(ReceiptResponse):
+    """Описывает данные чека вместе со списком его позиций."""
+
     items: list[ReceiptItemResponse]
 
 
 class CategoryResponse(BaseModel):
+    """Описывает категорию товаров и ссылку на родительскую категорию."""
+
     model_config = ConfigDict(from_attributes=True)
 
     category_id: UUID
@@ -122,11 +140,15 @@ class CategoryResponse(BaseModel):
 
 
 class ReceiptImageUrlResponse(BaseModel):
+    """Описывает временную ссылку на фото чека и срок её действия."""
+
     image_url: str
     expires_in: int
 
 
 class ReceiptReprocessResponse(BaseModel):
+    """Описывает зарегистрированную попытку повторной обработки чека."""
+
     receipt_id: UUID
     processing_version: int
     job_id: str

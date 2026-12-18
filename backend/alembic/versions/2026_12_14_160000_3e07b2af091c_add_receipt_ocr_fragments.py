@@ -1,3 +1,6 @@
+# Добавляет в таблицу чеков JSON-поле
+# для фрагментов OCR с оценками уверенности.
+
 import sqlalchemy as sa
 from alembic import op
 

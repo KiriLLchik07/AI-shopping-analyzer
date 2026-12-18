@@ -41,14 +41,16 @@ RETRYABLE_STORAGE_CODES = {
 
 
 class WorkHorseInterruptedError(RuntimeError):
-    pass
+    """Описывает неожиданное завершение дочернего процесса задачи RQ."""
 
 
 def is_interruption_error(error: BaseException) -> bool:
+    """Определяет, прервалась ли задача из-за завершения процесса RQ."""
     return isinstance(error, (AbandonedJobError, WorkHorseInterruptedError))
 
 
 def is_retryable_error(error: BaseException) -> bool:
+    """Определяет, допускает ли ошибка автоматический повтор обработки."""
     if is_interruption_error(error) or is_processing_timeout(error):
         return True
     if isinstance(error, OperationalError):
@@ -105,6 +107,7 @@ def is_retryable_error(error: BaseException) -> bool:
 
 
 def get_receipt_job_arguments(job: Job) -> tuple[UUID, int]:
+    """Извлекает идентификатор чека и версию обработки из аргументов RQ."""
     receipt_id = UUID(str(job.args[0]))
     processing_version = int(job.args[1]) if len(job.args) > 1 else 1
     return receipt_id, processing_version
@@ -117,6 +120,7 @@ def receipt_failure_callback(
     exc_value: BaseException,
     traceback: TracebackType | StackSummary | None,
 ) -> None:
+    """Фиксирует сбой задачи и учитывает прерывание в метриках обработки."""
     with log_context(**get_job_log_context(job)):
         receipt_id, version = get_receipt_job_arguments(job)
         changed = ReceiptProcessingService(SessionLocal).mark_failed(
@@ -131,6 +135,7 @@ def receipt_failure_callback(
 def receipt_work_horse_killed_handler(
     job: Job, retpid: int, ret_val: int, rusage: object
 ) -> None:
+    """Регистрирует неожиданное завершение дочернего процесса RQ."""
     with log_context(**get_job_log_context(job)):
         logger.error(
             "Receipt work horse terminated unexpectedly pid=%s wait_status=%s",

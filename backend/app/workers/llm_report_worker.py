@@ -31,6 +31,7 @@ report_worker_lock = text("SELECT pg_try_advisory_lock(1477931791, 1)")
 def process_next_report(
     provider_factory: Callable[[], LlmProvider] = get_llm_provider,
 ) -> bool:
+    """Забирает и выполняет одну задачу генерации под блокировкой PostgreSQL."""
     queue = LlmReportQueue(SessionLocal)
     with lock_engine.connect() as lock:
         if not lock.scalar(report_worker_lock):
@@ -72,10 +73,12 @@ def process_next_report(
 
 
 def main() -> None:
+    """Запускает цикл генерации отчётов до сигнала остановки."""
     configure_logging()
     stop = Event()
 
     def request_stop(_signum, _frame) -> None:
+        """Устанавливает флаг завершения цикла генерации."""
         stop.set()
 
     signal.signal(signal.SIGTERM, request_stop)

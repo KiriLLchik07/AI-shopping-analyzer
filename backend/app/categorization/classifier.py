@@ -8,6 +8,8 @@ from backend.app.categorization.rules import KEYWORD_RULES, RULE_VERSION
 
 
 class CategorySuggestion(BaseModel):
+    """Описывает результат подбора категории и данные сопоставления."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     category_name: str
@@ -17,7 +19,10 @@ class CategorySuggestion(BaseModel):
 
 
 class KeywordCategorizer:
+    """Подбирает категории товаров по правилам с ключевыми словами."""
+
     def suggest(self, name: str) -> CategorySuggestion:
+        """Предлагает категорию по первому совпадению или выбирает «прочее»."""
         text = normalize_category_text(name)
         for category, patterns in KEYWORD_RULES:
             for pattern in patterns:

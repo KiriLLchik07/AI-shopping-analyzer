@@ -25,11 +25,15 @@ from backend.app.schemas.validation import (
 
 
 class UserLoginRequest(BaseModel):
+    """Описывает почту и пароль для входа в аккаунт."""
+
     user_mail: NormalizedEmail
     user_password: LoginPassword
 
 
 class UserRegisterRequest(BaseModel):
+    """Описывает имя, фамилию, почту и пароль для регистрации."""
+
     user_name: str = Field(max_length=USER_NAME_MAX_LENGTH)
     user_surname: str = Field(max_length=USER_SURNAME_MAX_LENGTH)
     user_mail: RegistrationEmail
@@ -37,11 +41,15 @@ class UserRegisterRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
+    """Описывает текущий и новый пароли пользователя."""
+
     current_password: LoginPassword
     new_password: RegistrationPassword
 
 
 class ReceiptListParams(BaseModel):
+    """Описывает пагинацию, часовой пояс и фильтры списка чеков."""
+
     model_config = ConfigDict(extra="forbid")
 
     page: int = Field(default=1, ge=1)
@@ -55,10 +63,12 @@ class ReceiptListParams(BaseModel):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str) -> str:
+        """Проверяет часовой пояс для фильтрации чеков по датам."""
         return validate_timezone_name(value)
 
     @model_validator(mode="after")
     def validate_date_range(self) -> Self:
+        """Проверяет, что начальная дата не позже конечной, если заданы обе."""
         if (
             self.date_from is not None
             and self.date_to is not None
@@ -70,6 +80,8 @@ class ReceiptListParams(BaseModel):
 
 
 class ReceiptUpdateRequest(BaseModel):
+    """Описывает поля для частичного обновления реквизитов чека."""
+
     model_config = ConfigDict(extra="forbid")
 
     store_name: str | None = Field(default=None, min_length=1, max_length=100)
@@ -86,10 +98,12 @@ class ReceiptUpdateRequest(BaseModel):
     @field_validator("store_name", mode="before")
     @classmethod
     def strip_store_name(cls, value: object) -> object:
+        """Убирает пробелы по краям названия магазина."""
         return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def validate_not_empty(self) -> Self:
+        """Проверяет, что передано хотя бы одно поле для обновления."""
         if not self.model_fields_set:
             raise ValueError("At least one field must be provided")
 
@@ -97,6 +111,8 @@ class ReceiptUpdateRequest(BaseModel):
 
 
 class ReceiptItemCreateRequest(BaseModel):
+    """Описывает данные для добавления позиции в чек."""
+
     model_config = ConfigDict(extra="forbid")
 
     raw_name: str = Field(min_length=1, max_length=256)
@@ -120,10 +136,13 @@ class ReceiptItemCreateRequest(BaseModel):
     @field_validator("raw_name", "normalized_name", mode="before")
     @classmethod
     def strip_item_name(cls, value: object) -> object:
+        """Убирает пробелы по краям исходного и нормализованного названий."""
         return value.strip() if isinstance(value, str) else value
 
 
 class ReceiptItemUpdateRequest(BaseModel):
+    """Описывает поля для частичного обновления позиции чека."""
+
     model_config = ConfigDict(extra="forbid")
 
     raw_name: str | None = Field(default=None, min_length=1, max_length=256)
@@ -147,10 +166,12 @@ class ReceiptItemUpdateRequest(BaseModel):
     @field_validator("raw_name", "normalized_name", mode="before")
     @classmethod
     def strip_item_name(cls, value: object) -> object:
+        """Убирает пробелы по краям переданных названий позиции."""
         return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def validate_update(self) -> Self:
+        """Проверяет наличие полей и запрещает null там, где он недопустим."""
         if not self.model_fields_set:
             raise ValueError("At least one field must be provided")
 
@@ -169,6 +190,8 @@ class ReceiptItemUpdateRequest(BaseModel):
 
 
 class ReceiptReprocessRequest(BaseModel):
+    """Описывает разрешение на замену позиций при повторном распознавании."""
+
     model_config = ConfigDict(extra="forbid")
 
     replace_items: bool = Field(default=False, strict=True)

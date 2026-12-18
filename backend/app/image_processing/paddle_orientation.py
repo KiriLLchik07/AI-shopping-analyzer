@@ -11,16 +11,19 @@ from backend.app.image_processing.orientation import (
 
 
 class PaddleOrientationDetector(OrientationDetector):
+    """Определяет ориентацию документа с помощью локальной модели PaddleOCR."""
+
     def __init__(
         self, *, model_dir: Path, device: str = "cpu", cpu_threads: int = 4
     ) -> None:
+        """Сохраняет путь к модели и параметры устройства для отложенной инициализации."""
         self.model_dir = model_dir
         self.device = device
         self.cpu_threads = cpu_threads
         self._model: Any | None = None
 
     def load(self) -> None:
-        """Загружает локальные веса в вызывающем процессе без загрузки модели."""
+        """Инициализирует модель ориентации из локальных файлов в текущем процессе."""
         if self._model is not None:
             return
         if not all(
@@ -43,6 +46,7 @@ class PaddleOrientationDetector(OrientationDetector):
             ) from error
 
     def predict(self, image: Image.Image) -> OrientationPrediction:
+        """Определяет угол корректирующего поворота и уверенность модели."""
         self.load()
         try:
             import numpy as np

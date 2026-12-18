@@ -18,6 +18,8 @@ from backend.app.db.base import Base
 
 
 class LlmReportJob(Base):
+    """Хранит параметры и статус задачи, ссылку на отчёт или сведения о сбое."""
+
     __tablename__ = "llm_report_jobs"
 
     job_id: Mapped[UUID] = mapped_column(

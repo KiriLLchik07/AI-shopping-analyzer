@@ -21,6 +21,7 @@ ABBREVIATIONS = {
 
 
 def normalize_category_text(name: str) -> str:
+    """Приводит название товара к единой форме и раскрывает известные сокращения."""
     text = unicodedata.normalize("NFKC", name).casefold().replace("ё", "е")
     for short, expanded in ABBREVIATIONS.items():
         text = re.sub(rf"(?<!\w){re.escape(short)}(?!\w)\.?", expanded, text)

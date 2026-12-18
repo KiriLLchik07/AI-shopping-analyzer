@@ -7,4 +7,5 @@ from backend.app.llm.ollama_provider import OllamaLlmProvider
 
 @lru_cache
 def get_llm_provider() -> LlmProvider:
+    """Создаёт и кэширует провайдер локальной модели Ollama."""
     return OllamaLlmProvider(llm_settings)

@@ -9,6 +9,7 @@ from backend.app.core.logging import (
 
 
 def get_job_log_context(job: Job) -> dict[str, LogValue]:
+    """Собирает контекст журнала из идентификатора, аргументов и метаданных задачи RQ."""
     fallback = str(uuid5(NAMESPACE_URL, f"rq-job:{job.id}"))
 
     correlation_id = normalize_correlation_id(

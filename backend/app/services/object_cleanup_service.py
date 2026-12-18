@@ -13,7 +13,10 @@ def cleanup_one(
     session_factory: sessionmaker[Session],
     object_storage: ObjectStorage,
 ) -> str:
+    """Обрабатывает задачу очистки фотографии чека.
 
+    Удаляет объект, если на него больше не ссылается ни один чек.
+    """
     with session_factory.begin() as session:
         task = session.get(ObjectCleanupTask, receipt_id, with_for_update=True)
 

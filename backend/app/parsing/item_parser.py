@@ -61,9 +61,16 @@ NUMERIC_FRAGMENT = re.compile(
 
 
 class ReceiptItemParser:
+    """Извлекает товарные позиции из распознанного текста чека."""
+
     def parse(
         self, raw_text: str, *, line_confidences: Mapping[int, float] | None = None
     ) -> tuple[tuple[ParsedReceiptItem, ...], tuple[str, ...]]:
+        """Собирает товарные позиции и предупреждения из строк чека.
+
+        Поддерживает строки с формулами и таблицы с раздельными колонками.
+        Использует оценки OCR исходных строк, если они переданы.
+        """
         items = []
         warnings = []
         names: list[str] = []
@@ -212,6 +219,7 @@ class ReceiptItemParser:
 
     @staticmethod
     def _ignored(line: str) -> bool:
+        """Распознаёт реквизиты, рекламу, даты и строки без значимых символов."""
         return (
             SERVICE.match(line) is not None
             or PROMOTION.search(line) is not None
@@ -221,6 +229,7 @@ class ReceiptItemParser:
 
     @staticmethod
     def _match(line: str, table: bool) -> re.Match | None:
+        """Находит формулу, строку таблицы или отдельную сумму позиции."""
         for pattern in (QUANTITY_FIRST, CALCULATION):
             if match := pattern.search(line):
                 return match
@@ -242,6 +251,7 @@ class ReceiptItemParser:
         source_lines: set[int],
         line_confidences: Mapping[int, float] | None,
     ) -> tuple[ParsedReceiptItem | None, list[str]]:
+        """Собирает позицию из названия и числовых полей и отмечает пропуски."""
         warnings = []
         name = "\n".join(names)
         if not name or not re.search(r"[а-яёa-z]", name, re.IGNORECASE):

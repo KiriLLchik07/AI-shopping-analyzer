@@ -17,6 +17,7 @@ bearer = HTTPBearer(auto_error=False)
 def require_metrics_token(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> None:
+    """Проверяет токен и скрывает метрики, если доступ к ним не настроен."""
     expected = metrics_settings.access_token
     if expected is None or not expected.get_secret_value():
         raise HTTPException(status_code=404, detail="Not found")
@@ -37,6 +38,7 @@ def require_metrics_token(
     dependencies=[Depends(require_metrics_token)],
 )
 def get_processing_metrics(day: date | None = None) -> ProcessingMetricsResponse:
+    """Возвращает метрики обработки за указанную дату или текущие сутки по UTC."""
     try:
         return processing_metrics.snapshot(day or datetime.now(UTC).date())
     except RedisError as error:

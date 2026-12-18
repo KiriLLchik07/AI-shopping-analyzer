@@ -15,6 +15,7 @@ UNIT_ALIASES = {
 
 
 def normalize_unit(value: str | None) -> str | None:
+    """Приводит известное обозначение единицы измерения к общему формату."""
     if value is None:
         return None
     return UNIT_ALIASES.get(value.strip().casefold().removesuffix("."))

@@ -23,11 +23,15 @@ from backend.app.services.session_service import (
 
 
 class AuthService:
+    """Проверяет учётные данные, регистрирует пользователей и меняет пароли."""
+
     def __init__(self, db_session: Session) -> None:
+        """Сохраняет сессию базы и создаёт репозиторий пользователей."""
         self.db_session = db_session
         self.repository = UserRepository(db_session)
 
     def login_user(self, payload: UserLoginRequest) -> User:
+        """Проверяет почту и пароль и возвращает запись пользователя."""
         user = self.repository.get_user_by_email(payload.user_mail)
 
         if user is None or not verify_password(
@@ -38,6 +42,7 @@ class AuthService:
         return user
 
     def register_user(self, payload: UserRegisterRequest) -> User:
+        """Регистрирует пользователя с хешем пароля и проверяет уникальность почты."""
         existing_user = self.repository.get_user_by_email(payload.user_mail)
 
         if existing_user is not None:
@@ -64,6 +69,7 @@ class AuthService:
     def change_password(
         self, user: User, payload: ChangePasswordRequest
     ) -> SessionIdentity:
+        """Проверяет текущий пароль, сохраняет новый хеш и отзывает прежние сессии."""
         user = self.repository.get_user_by_id(user.user_id, for_update=True)
         if user is None or not verify_password(
             payload.current_password, user.user_password_hash

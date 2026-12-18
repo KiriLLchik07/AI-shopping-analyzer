@@ -6,6 +6,9 @@ Create Date: 2026-09-07 20:08:34.404014
 
 """
 
+# Переименовывает колонку image_url в image_object_key,
+# чтобы название отражало хранение ключа объекта.
+
 from collections.abc import Sequence
 
 from alembic import op

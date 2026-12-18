@@ -8,6 +8,7 @@ from backend.app.schemas.orientation import OrientationDecision, OrientationPred
 
 
 def region_boxes(size: tuple[int, int]) -> list[tuple[int, int, int, int]]:
+    """Рассчитывает координаты квадратных участков вдоль длинной стороны изображения."""
     width, height = size
     if min(width, height) < 1:
         raise ValueError("Image dimensions must be positive")
@@ -25,6 +26,7 @@ def region_boxes(size: tuple[int, int]) -> list[tuple[int, int, int, int]]:
 def decide_votes(
     votes: tuple[OrientationPrediction, ...], threshold: float
 ) -> OrientationDecision:
+    """Принимает угол при согласии как минимум трёх уверенных прогнозов."""
     confident = [vote for vote in votes if vote.confidence >= threshold]
     angles = {vote.correction_angle for vote in confident}
     if len(angles) > 1:
@@ -50,9 +52,12 @@ def decide_votes(
 
 
 class RegionalOrientationPolicy(OrientationPolicy):
+    """Выбирает поворот по согласованным прогнозам для участков изображения."""
+
     def decide(
         self, image: Image.Image, detector: OrientationDetector, min_confidence: float
     ) -> OrientationDecision:
+        """Получает прогнозы по участкам изображения и оценивает их согласие."""
         votes = []
         for box in region_boxes(image.size):
             with image.crop(box) as patch:

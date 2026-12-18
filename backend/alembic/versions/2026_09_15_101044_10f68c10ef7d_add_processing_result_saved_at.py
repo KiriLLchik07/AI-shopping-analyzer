@@ -6,6 +6,9 @@ Create Date: 2026-09-15 10:10:44.989152
 
 """
 
+# Добавляет в таблицу чеков поле processing_result_saved_at
+# для отметки времени сохранения результата обработки.
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa

@@ -15,7 +15,7 @@ def get_current_user(
     db_session: Annotated[Session, Depends(get_db)],
     session_id: Annotated[str | None, Cookie()] = None,
 ) -> User:
-
+    """Возвращает пользователя после проверки сессии и её версии."""
     if session_id is None:
         raise SessionRequiredError
 
@@ -33,5 +33,6 @@ def get_current_user(
 def get_current_user_id(
     session_id: Annotated[str | None, Cookie()] = None,
 ) -> UUID:
+    """Возвращает идентификатор пользователя после проверки сессии."""
     with SessionLocal() as session:
         return get_current_user(db_session=session, session_id=session_id).user_id

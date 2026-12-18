@@ -36,6 +36,7 @@ def month_comparison(
     db: Database,
     user: CurrentUser,
 ) -> AnalyticsMonthComparisonResponse:
+    """Сравнивает сумму и число покупок за текущий и предыдущий месяцы."""
     return AnalyticsService(db).month_comparison(
         user.user_id, get_month_comparison_periods(params)
     )
@@ -45,6 +46,7 @@ def month_comparison(
 def summary(
     params: Annotated[AnalyticsPeriodParams, Query()], db: Database, user: CurrentUser
 ) -> AnalyticsSummaryResponse:
+    """Возвращает сводку покупок пользователя за выбранный период."""
     return AnalyticsService(db).summary(user.user_id, get_analytics_period(params))
 
 
@@ -52,6 +54,7 @@ def summary(
 def categories(
     params: Annotated[AnalyticsPeriodParams, Query()], db: Database, user: CurrentUser
 ) -> AnalyticsCategoriesResponse:
+    """Возвращает разбивку покупок пользователя по категориям за период."""
     return AnalyticsService(db).categories(user.user_id, get_analytics_period(params))
 
 
@@ -59,6 +62,7 @@ def categories(
 def products(
     params: Annotated[AnalyticsProductsParams, Query()], db: Database, user: CurrentUser
 ) -> AnalyticsProductsResponse:
+    """Возвращает рейтинг товаров за период с заданной сортировкой и лимитом."""
     return AnalyticsService(db).products(
         user.user_id, get_analytics_period(params), params.limit, params.sort_by
     )
@@ -68,6 +72,7 @@ def products(
 def stores(
     params: Annotated[AnalyticsLimitParams, Query()], db: Database, user: CurrentUser
 ) -> AnalyticsStoresResponse:
+    """Возвращает рейтинг магазинов по расходам за выбранный период."""
     return AnalyticsService(db).stores(
         user.user_id, get_analytics_period(params), params.limit
     )
@@ -77,6 +82,7 @@ def stores(
 def trends(
     params: Annotated[AnalyticsTrendsParams, Query()], db: Database, user: CurrentUser
 ) -> AnalyticsTrendsResponse:
+    """Возвращает динамику покупок за период с заданной группировкой по времени."""
     return AnalyticsService(db).trends(
         user.user_id, get_analytics_period(params), params.group_by
     )
