@@ -4,7 +4,6 @@ __pycache__
 .env.docker
 infra/postgres/*.env
 infra/minio/*.env
-backend/test.py
 /План.md
 .gitattributes
 *.stackdump
