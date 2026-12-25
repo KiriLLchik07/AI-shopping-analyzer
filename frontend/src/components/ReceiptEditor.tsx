@@ -140,11 +140,17 @@ function toDraft(item: ReceiptItem): ItemDraft {
 }
 function ItemRow({
   item,
+  suggestedName,
   receiptId,
   categories,
   refresh,
   onDirty,
-}: { item: ReceiptItem; receiptId: string; categories: Category[] } & Shared) {
+}: {
+  item: ReceiptItem
+  suggestedName?: string
+  receiptId: string
+  categories: Category[]
+} & Shared) {
   const [draft, setDraft] = useState(() => toDraft(item))
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -217,6 +223,21 @@ function ItemRow({
         <small className="ocr-name" title={item.raw_name}>
           На чеке: {item.raw_name}
         </small>
+        {suggestedName && suggestedName !== draft.name && (
+          <>
+            <small className="ocr-name">Подсказка: {suggestedName}</small>
+            <Button
+              type="button"
+              size="1"
+              variant="soft"
+              aria-label={`Применить подсказку для ${item.raw_name}`}
+              disabled={busy}
+              onClick={() => change('name', suggestedName)}
+            >
+              Применить
+            </Button>
+          </>
+        )}
         {item.confidence != null && item.confidence < 0.8 && (
           <small className="low-confidence">
             Проверьте текст: OCR {Math.round(item.confidence * 100)}%
@@ -507,6 +528,9 @@ export function ReceiptItems({ receipt, refresh, onDirty }: { receipt: ReceiptDe
                 <ItemRow
                   key={item.receipt_item_id}
                   item={item}
+                  suggestedName={
+                    receipt.parsing_report?.product_name_suggestions?.[item.receipt_item_id]
+                  }
                   receiptId={receipt.receipt_id}
                   categories={categories.data ?? []}
                   refresh={refresh}
