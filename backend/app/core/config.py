@@ -58,13 +58,14 @@ class ImageSettings(BaseSettings):
     orientation_device: str = "cpu"
     orientation_cpu_threads: int = Field(default=4, ge=1, le=64)
     url_ttl_seconds: int = Field(default=300, ge=1, le=900)
-    max_upload_bytes: PositiveInt = 10 * 1024 * 1024
+    max_upload_bytes: PositiveInt = 25 * 1024 * 1024
     max_pixels: PositiveInt = 20_000_000
     formats: dict[str, tuple[str, str]] = Field(
         default_factory=lambda: {
             "JPEG": ("jpg", "image/jpeg"),
             "PNG": ("png", "image/png"),
             "WEBP": ("webp", "image/webp"),
+            "HEIF": ("heif", "image/heif"),
         }
     )
 

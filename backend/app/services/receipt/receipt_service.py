@@ -6,14 +6,17 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from backend.app.core.config import image_settings
 from backend.app.core.exceptions import (
     BusinessRuleError,
     CategoryNotFoundError,
+    InvalidReceiptImageError,
     ReceiptDeletionUnavailableError,
     ReceiptImageUnavailableError,
     ReceiptItemNotFoundError,
     ReceiptNotFoundError,
 )
+from backend.app.image_processing.formats import HEIF_EXTENSIONS, render_receipt_preview
 from backend.app.models.object_cleanup_task import ObjectCleanupTask
 from backend.app.models.receipt import Receipt, ReceiptItem
 from backend.app.parsing.names import normalize_item_name
@@ -343,17 +346,17 @@ class ReceiptService:
         if category is None:
             raise CategoryNotFoundError
 
-    def get_image_url(
+    def get_image_urls(
         self,
         receipt_id: UUID,
         user_id: UUID,
         object_storage: ObjectStorage,
         expires_seconds: int,
-    ) -> str:
-        """Проверяет владельца чека и выдаёт временную ссылку на его фото."""
+    ) -> tuple[str, str | None]:
+        """Возвращает владельцу ссылку на оригинал и путь совместимого предпросмотра."""
         receipt = self.get_receipt_by_id(receipt_id=receipt_id, user_id=user_id)
         try:
-            return object_storage.generate_download_url(
+            original_url = object_storage.generate_download_url(
                 object_key=receipt.image_object_key,
                 expires_seconds=expires_seconds,
             )
@@ -361,5 +364,27 @@ class ReceiptService:
             logger.exception(
                 "Failed to generate image URL for receipt %s",
                 receipt_id,
+            )
+            raise ReceiptImageUnavailableError() from error
+        preview_url = (
+            f"/api/receipts/{receipt_id}/image-preview"
+            if receipt.image_object_key.endswith(HEIF_EXTENSIONS)
+            else None
+        )
+        return original_url, preview_url
+
+    def get_image_preview(
+        self, receipt_id: UUID, user_id: UUID, object_storage: ObjectStorage
+    ) -> bytes:
+        """Готовит JPEG из закрытого оригинала чека владельца."""
+        receipt = self.get_receipt_by_id(receipt_id, user_id)
+        try:
+            original = object_storage.download(
+                receipt.image_object_key, max_bytes=image_settings.max_upload_bytes
+            )
+            return render_receipt_preview(original)
+        except (ObjectStorageError, InvalidReceiptImageError) as error:
+            logger.exception(
+                "Failed to prepare image preview for receipt %s", receipt_id
             )
             raise ReceiptImageUnavailableError() from error

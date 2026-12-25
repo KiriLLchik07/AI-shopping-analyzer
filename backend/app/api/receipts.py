@@ -206,6 +206,36 @@ def upload_receipt(
     return ReceiptResponse.model_validate(receipt)
 
 
+@router.post("/api/receipts/image-preview")
+def preview_receipt_upload(
+    file: Annotated[UploadFile, File()],
+    _user: Annotated[User, Depends(get_current_user)],
+) -> Response:
+    """Возвращает JPEG для предпросмотра выбранного файла."""
+    return Response(
+        ReceiptUploadService.preview(file.file),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/api/receipts/{receipt_id}/image-preview")
+def get_receipt_image_preview(
+    receipt_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db_session: Annotated[Session, Depends(get_db)],
+    object_storage: Annotated[ObjectStorage, Depends(get_object_storage)],
+) -> Response:
+    """Возвращает совместимый предпросмотр сохранённого фото владельцу."""
+    return Response(
+        ReceiptService(db_session).get_image_preview(
+            receipt_id, user.user_id, object_storage
+        ),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @router.get(
     "/api/receipts/{receipt_id}/image-url",
     status_code=200,
@@ -222,7 +252,7 @@ def get_receipt_image_url(
     ],
 ) -> ReceiptImageUrlResponse:
     """Возвращает временную подписанную ссылку на фотографию чека."""
-    image_url = ReceiptService(db_session).get_image_url(
+    image_url, preview_url = ReceiptService(db_session).get_image_urls(
         receipt_id=receipt_id,
         user_id=user.user_id,
         object_storage=object_storage,
@@ -234,6 +264,7 @@ def get_receipt_image_url(
     return ReceiptImageUrlResponse(
         image_url=image_url,
         expires_in=image_settings.url_ttl_seconds,
+        preview_url=preview_url,
     )
 
 

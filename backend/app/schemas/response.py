@@ -144,6 +144,7 @@ class ReceiptImageUrlResponse(BaseModel):
 
     image_url: str
     expires_in: int
+    preview_url: str | None = None
 
 
 class ReceiptReprocessResponse(BaseModel):

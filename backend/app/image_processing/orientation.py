@@ -6,6 +6,7 @@ from io import BytesIO
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict
 
+from backend.app.image_processing.formats import open_receipt_image
 from backend.app.schemas.orientation import (
     OrientationDecision,
     OrientationPrediction,
@@ -160,7 +161,7 @@ class ImageOrientationNormalizer:
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
-                with Image.open(BytesIO(data)) as source:
+                with open_receipt_image(data) as source:
                     if source.width * source.height > self.max_pixels:
                         raise ImageOrientationError("Image exceeds pixel limit")
                     if getattr(source, "n_frames", 1) != 1:
