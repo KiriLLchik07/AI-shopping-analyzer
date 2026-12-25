@@ -3,9 +3,16 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@radix-ui/themes'
 import { UploadSimpleIcon, ImageIcon, ArrowLeftIcon, XIcon } from '@phosphor-icons/react'
-import { apiRequest } from '../api/client'
+import { apiBlob, apiRequest } from '../api/client'
 import type { Receipt } from '../api/types'
 import { ErrorNotice } from '../components/Feedback'
+
+function isHeif(file: File): boolean {
+  return (
+    ['image/heic', 'image/heif'].includes(file.type) ||
+    (['', 'application/octet-stream'].includes(file.type) && /\.hei[cf]$/i.test(file.name))
+  )
+}
 
 export function UploadPage() {
   const navigate = useNavigate()
@@ -16,14 +23,31 @@ export function UploadPage() {
   const [imageFailed, setImageFailed] = useState(false)
   const [dragging, setDragging] = useState(false)
   useEffect(() => {
-    if (!file) {
-      setPreview('')
-      return
+    if (!file) return
+    const controller = new AbortController()
+    let url = ''
+    const showPreview = (image: Blob) => {
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(image)
+      setPreview(url)
     }
-    const url = URL.createObjectURL(file)
-    setPreview(url)
-    setImageFailed(false)
-    return () => URL.revokeObjectURL(url)
+    if (isHeif(file)) {
+      const body = new FormData()
+      body.append('file', file)
+      void apiBlob('/api/receipts/image-preview', {
+        method: 'POST',
+        body,
+        signal: controller.signal,
+      }).then(showPreview, () => {
+        if (!controller.signal.aborted) setImageFailed(true)
+      })
+    } else {
+      showPreview(file)
+    }
+    return () => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
   }, [file])
   const upload = useMutation({
     mutationFn: () => {
@@ -40,14 +64,16 @@ export function UploadPage() {
     upload.reset()
     setValidation('')
     if (!next) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(next.type)) {
-      setValidation('Выберите JPEG, PNG или WebP. HEIC сначала преобразуйте в JPEG.')
+    if (!isHeif(next) && !['image/jpeg', 'image/png', 'image/webp'].includes(next.type)) {
+      setValidation('Выберите JPEG, PNG, WebP или HEIC/HEIF.')
       return
     }
-    if (next.size > 10 * 1024 * 1024) {
-      setValidation('Размер фотографии должен быть не больше 10 МБ.')
+    if (next.size > 25 * 1024 * 1024) {
+      setValidation('Размер фотографии должен быть не больше 25 МиБ.')
       return
     }
+    setPreview('')
+    setImageFailed(false)
     setFile(next)
   }
   return (
@@ -76,13 +102,17 @@ export function UploadPage() {
               selectFile(e.dataTransfer.files[0])
             }}
           >
-            {preview ? (
+            {file ? (
               <div className="local-preview">
-                <img
-                  src={preview}
-                  alt="Предпросмотр выбранного чека"
-                  onError={() => setImageFailed(true)}
-                />
+                {preview ? (
+                  <img
+                    src={preview}
+                    alt="Предпросмотр выбранного чека"
+                    onError={() => setImageFailed(true)}
+                  />
+                ) : (
+                  !imageFailed && <p role="status">Готовим предпросмотр фотографии</p>
+                )}
                 <Button
                   type="button"
                   aria-label="Убрать фотографию"
@@ -91,6 +121,8 @@ export function UploadPage() {
                   disabled={upload.isPending}
                   onClick={() => {
                     setFile(null)
+                    setPreview('')
+                    setImageFailed(false)
                     upload.reset()
                   }}
                 >
@@ -111,7 +143,7 @@ export function UploadPage() {
               {file ? 'Выбрать другое фото' : 'Выбрать фото'}
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                 disabled={upload.isPending}
                 onChange={(e) => {
                   selectFile(e.target.files?.[0])
@@ -119,7 +151,7 @@ export function UploadPage() {
                 }}
               />
             </label>
-            <small>JPEG, PNG или WebP, до 10 МБ</small>
+            <small>JPEG, PNG, WebP или HEIC/HEIF, до 25 МиБ</small>
           </div>
           {file && (
             <div className="file-info">
@@ -135,7 +167,7 @@ export function UploadPage() {
           <Button
             size="3"
             className="upload-submit"
-            disabled={!file || imageFailed}
+            disabled={!file || !preview || imageFailed}
             loading={upload.isPending}
             onClick={() =>
               upload.mutate(undefined, {

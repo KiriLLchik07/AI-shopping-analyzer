@@ -80,6 +80,7 @@ class Api:
         self.fail_confirm = False
         self.analytics_from_receipt = False
         self.dispatch_paused = False
+        self.heif_upload = False
         self.expired = False
         self.processing = 0
         self.calls = []
@@ -121,7 +122,8 @@ class Api:
             return
         body = (
             json.loads(req.post_data or "{}")
-            if method in {"PATCH", "POST"} and path != "/api/receipts/upload"
+            if method in {"PATCH", "POST"}
+            and path not in {"/api/receipts/upload", "/api/receipts/image-preview"}
             else {}
         )
         self.calls.append((method, path, body, parse_qs(parsed.query)))
@@ -163,6 +165,7 @@ class Api:
             )
         elif path == "/api/receipts/upload":
             assert "multipart/form-data; boundary=" in req.headers["content-type"]
+            self.heif_upload = b"heif-fixture" in (req.post_data_buffer or b"")
             self.processing = 0 if self.dispatch_paused else 1
             self.receipt.update(
                 receipt_status="draft",
@@ -171,6 +174,18 @@ class Api:
                 confirmed_at=None,
             )
             reply(self.receipt, 201)
+        elif path == "/api/receipts/image-preview":
+            if b"heif-fixture" not in (req.post_data_buffer or b""):
+                reply({"detail": "Повреждённое изображение HEIC"}, 400)
+            else:
+                route.fulfill(
+                    headers=headers, content_type="image/jpeg", body=IMAGE.read_bytes()
+                )
+        elif path == "/api/receipts/receipt-one/image-preview":
+            assert self.heif_upload
+            route.fulfill(
+                headers=headers, content_type="image/jpeg", body=IMAGE.read_bytes()
+            )
         elif path == "/api/receipts":
             query = parse_qs(parsed.query)
             items = [] if self.empty else [self.receipt]
@@ -193,6 +208,9 @@ class Api:
                 {
                     "image_url": "http://localhost:9000/test/receipt.jpg",
                     "expires_in": 300,
+                    "preview_url": "/api/receipts/receipt-one/image-preview"
+                    if self.heif_upload
+                    else None,
                 }
             )
         elif path == "/api/receipts/receipt-one/confirm":
@@ -717,7 +735,9 @@ def run(base_url):
             page.locator("input[type=file]").set_input_files(
                 {"name": "test.heic", "mimeType": "image/heic", "buffer": b"test"}
             )
-            expect(page.get_by_role("alert")).to_contain_text("HEIC")
+            expect(page.get_by_role("alert")).to_contain_text(
+                "Не удалось открыть изображение"
+            )
             page.locator("input[type=file]").set_input_files(str(IMAGE))
             expect(page.get_by_alt_text("Предпросмотр выбранного чека")).to_be_visible()
             page.wait_for_function(
@@ -815,12 +835,21 @@ def run(base_url):
         page = context.new_page()
         page.goto(base_url + "/upload")
         expect(page.get_by_role("heading", name="Фото вашего чека")).to_be_visible()
-        page.locator("input[type=file]").set_input_files(str(IMAGE))
+        page.locator("input[type=file]").set_input_files(
+            {"name": "receipt.HEIC", "mimeType": "", "buffer": b"heif-fixture"}
+        )
+        page.wait_for_function(
+            "document.querySelector('.local-preview img')?.naturalWidth > 0"
+        )
         page.get_by_role("button", name="Распознать чек", exact=True).click()
+        assert api.heif_upload
         expect(page.locator(".processing-panel")).to_be_visible()
         expect(
             page.get_by_role("button", name="Подтвердить чек", exact=True)
         ).to_be_visible(timeout=20_000)
+        page.wait_for_function(
+            "document.querySelector('.receipt-photo img')?.naturalWidth > 0"
+        )
         expect(
             page.get_by_role("button", name="Распознать повторно", exact=True)
         ).to_have_count(0)

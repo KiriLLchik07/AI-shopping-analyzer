@@ -47,7 +47,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function apiResponse(path: string, options: RequestInit = {}): Promise<Response> {
   const requestEpoch = sessionEpoch
   if (!path.startsWith('/api/') && !path.startsWith('/health/')) {
     throw new Error('Нужен путь API, начинающийся с /api/ или /health/')
@@ -102,8 +102,19 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     )
   }
 
+  return response
+}
+
+export async function apiRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await apiResponse(path, options)
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+export async function apiBlob(path: string, options?: RequestInit): Promise<Blob> {
+  const headers = new Headers(options?.headers)
+  headers.set('Accept', 'image/jpeg')
+  return (await apiResponse(path, { ...options, headers })).blob()
 }
 
 export function apiJson<T>(path: string, method: string, body?: unknown): Promise<T> {
