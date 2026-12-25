@@ -14,6 +14,11 @@ from backend.app.core.exceptions import (
     ReceiptUploadUnavailableError,
     UploadTooLargeError,
 )
+from backend.app.image_processing.formats import (
+    open_receipt_image,
+    render_receipt_preview,
+    validate_receipt_image,
+)
 from backend.app.models.object_cleanup_task import ObjectCleanupTask
 from backend.app.models.receipt import Receipt
 from backend.app.repositories.receipt_repository import ReceiptRepository
@@ -107,6 +112,11 @@ class ReceiptUploadService:
         return receipt
 
     @staticmethod
+    def preview(file: BinaryIO) -> bytes:
+        """Декодирует снимок для предпросмотра до создания чека."""
+        return render_receipt_preview(ReceiptUploadService._read_file(file))
+
+    @staticmethod
     def _read_file(file: BinaryIO) -> bytes:
         """Читает файл с начала и проверяет, что он непустой и укладывается в лимит."""
         file.seek(0)
@@ -127,27 +137,12 @@ class ReceiptUploadService:
     def _validate_image(data: bytes) -> tuple[str, str]:
         """Проверяет формат, размер и целостность однокадрового изображения."""
         try:
-            with Image.open(BytesIO(data)) as image:
+            with open_receipt_image(data) as image:
                 image_format = image.format
-
-                if image_format not in image_settings.formats:
-                    raise InvalidReceiptImageError(
-                        "Supported image formats: " + ", ".join(image_settings.formats)
-                    )
-
-                if image.width * image.height > image_settings.max_pixels:
-                    raise InvalidReceiptImageError(
-                        f"Image must not exceed {image_settings.max_pixels} pixels"
-                    )
-
-                if getattr(image, "n_frames", 1) != 1:
-                    raise InvalidReceiptImageError(
-                        "Animated and multi-frame images are not supported"
-                    )
-
+                validate_receipt_image(image)
                 image.verify()
 
-            with Image.open(BytesIO(data)) as image:
+            with open_receipt_image(data) as image:
                 image.load()
 
         except (
@@ -156,11 +151,13 @@ class ReceiptUploadService:
             SyntaxError,
             ValueError,
             Image.DecompressionBombError,
+            Image.DecompressionBombWarning,
         ) as error:
             raise InvalidReceiptImageError(
                 "File is not a valid image or is corrupted"
             ) from error
 
+        assert image_format is not None
         return image_settings.formats[image_format]
 
     def _rollback(self) -> None:
