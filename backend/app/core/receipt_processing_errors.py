@@ -5,6 +5,7 @@ from rq.timeouts import JobTimeoutException
 
 from backend.app.core.exceptions import ReceiptProcessingConflictError
 from backend.app.ocr.exceptions import OcrConfigurationError, OcrRecognitionError
+from backend.app.ocr.vision_receipt import VisionUnavailableError
 from backend.app.storage.exception import ObjectStorageError
 
 
@@ -49,6 +50,11 @@ def get_safe_processing_error(
         return SafeProcessingError(
             code="ocr_not_configured",
             message="Распознавание чеков временно недоступно. Попробуйте позже.",
+        )
+    if isinstance(error, VisionUnavailableError):
+        return SafeProcessingError(
+            code="ocr_failed",
+            message="Локальная модель распознавания временно недоступна или не успела ответить.",
         )
     if isinstance(error, OcrRecognitionError):
         return SafeProcessingError(

@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -112,6 +112,7 @@ class ReceiptProcessingRepository:
         raw_ocr_text: str | None,
         saved_at: datetime,
         parsed_receipt: ReceiptParsingResult | None = None,
+        name_suggestions: dict[int, str] | None = None,
     ) -> None:
         """
         Сохраняет результат разбора и отмечает обработку успешной.
@@ -124,18 +125,18 @@ class ReceiptProcessingRepository:
                 delete(ReceiptItem).where(ReceiptItem.receipt_id == receipt.receipt_id)
             )
 
-        self.session.add_all(
-            [
-                ReceiptItem(receipt_id=receipt.receipt_id, **item.model_dump())
-                for item in items
-            ]
-        )
+        new_items = [
+            ReceiptItem(
+                receipt_item_id=uuid4(),
+                receipt_id=receipt.receipt_id,
+                **item.model_dump(),
+            )
+            for item in items
+        ]
+        self.session.add_all(new_items)
         if receipt.raw_ocr_text is None:
             receipt.raw_ocr_text = raw_ocr_text
         if parsed_receipt is not None:
-            receipt.parsing_report = parsed_receipt.model_dump(
-                mode="json", exclude={"raw_ocr_text", "items"}
-            )
             manual_fields = set(receipt.manually_updated_fields or ())
             if receipt.store_name is None and "store_name" not in manual_fields:
                 receipt.store_name = parsed_receipt.store_name
@@ -149,6 +150,60 @@ class ReceiptProcessingRepository:
                 and purchased_at.utcoffset() is not None
             ):
                 receipt.purchase_datetime = purchased_at
+            qr = parsed_receipt.fiscal_qr
+            if qr is not None:
+                for field, value in (
+                    ("fiscal_drive_number", qr.drive),
+                    ("fiscal_document_number", qr.document),
+                    ("fiscal_sign", qr.sign),
+                ):
+                    if field not in manual_fields and getattr(receipt, field) is None:
+                        setattr(receipt, field, value)
+                duplicate_id = self.session.scalar(
+                    select(Receipt.receipt_id)
+                    .where(
+                        Receipt.receipt_user_id == receipt.receipt_user_id,
+                        Receipt.receipt_id != receipt.receipt_id,
+                        Receipt.fiscal_drive_number == qr.drive,
+                        Receipt.fiscal_document_number == qr.document,
+                        Receipt.fiscal_sign == qr.sign,
+                    )
+                    .order_by(Receipt.created_at, Receipt.receipt_id)
+                    .limit(1)
+                )
+                parsed_receipt = parsed_receipt.model_copy(
+                    update={
+                        "duplicate_receipt_id": duplicate_id,
+                        "warnings": (
+                            (
+                                *parsed_receipt.warnings,
+                                "Чек с такими фискальными реквизитами уже загружен.",
+                            )
+                            if duplicate_id is not None
+                            else parsed_receipt.warnings
+                        ),
+                    }
+                )
+            if name_suggestions:
+                parsed_receipt = parsed_receipt.model_copy(
+                    update={
+                        "product_name_suggestions": {
+                            new_items[index].receipt_item_id: name
+                            for index, name in name_suggestions.items()
+                        },
+                    }
+                )
+            report = parsed_receipt.model_dump(
+                mode="json", exclude={"raw_ocr_text", "items"}
+            )
+            for field in (
+                "fiscal_qr",
+                "duplicate_receipt_id",
+                "product_name_suggestions",
+            ):
+                if report[field] is None:
+                    del report[field]
+            receipt.parsing_report = report
         receipt.processing_result_saved_at = saved_at
         receipt.processing_status = ProcessingStatus.SUCCEEDED
         receipt.ocr_due_at = None

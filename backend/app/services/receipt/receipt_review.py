@@ -76,6 +76,11 @@ def confirm(
         return
     if receipt.purchase_datetime is None:
         raise BusinessRuleError("Укажите дату покупки перед подтверждением.")
+    fiscal_qr = (receipt.parsing_report or {}).get("fiscal_qr")
+    if fiscal_qr and fiscal_qr.get("operation") in {"2", "4"}:
+        raise BusinessRuleError(
+            "Возврат по фискальному QR пока нельзя подтвердить как покупку."
+        )
 
     try:
         items = [ReceiptItemData.model_validate(item) for item in load_items()]

@@ -210,6 +210,26 @@ class LlmSettings(BaseSettings):
         return value
 
 
+class ReceiptVlmSettings(LlmSettings):
+    """Описывает отдельные настройки Qwen для фотографий чеков."""
+
+    enabled: bool = False
+    model_name: str = Field(
+        default="qwen3.5:9b-q4_K_M",
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$",
+    )
+    timeout_seconds: float = Field(default=210, gt=0, le=240, allow_inf_nan=False)
+    num_ctx: int = Field(default=6144, ge=2048, le=32768)
+    num_predict: int = Field(default=3072, ge=128, le=8192)
+    keep_alive_seconds: int = Field(default=120, ge=0, le=3600)
+    qr_weights: Path = BACKEND_ROOT / "models" / "wechat-qrcode"
+    product_dictionary: Path | None = None
+
+    model_config = SettingsConfigDict(env_prefix="RECEIPT_VLM_")
+
+
 class ParsingSettings(BaseSettings):
     """Описывает часовой пояс при разборе чека и допустимое расхождение сумм."""
 
@@ -305,3 +325,4 @@ metrics_settings = MetricsSettings()
 parsing_settings = ParsingSettings()
 analytics_settings = AnalyticsSettings()
 llm_settings = LlmSettings()
+receipt_vlm_settings = ReceiptVlmSettings()

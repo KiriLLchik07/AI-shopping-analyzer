@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import time
@@ -153,7 +154,58 @@ class OllamaLlmProvider(LlmProvider):
                 time.sleep(delay)
         raise AssertionError("Unreachable retry state")
 
-    def _ensure_local_model(self, client: httpx.Client) -> None:
+    def generate_image(
+        self, image: bytes, prompt: str, *, response_model: type[ResponseT]
+    ) -> ResponseT:
+        """Отправляет фото локальной модели и проверяет структурированный ответ."""
+        body = {
+            "model": self.model_name,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt,
+                    "images": [base64.b64encode(image).decode("ascii")],
+                }
+            ],
+            "format": response_model.model_json_schema(),
+            "stream": False,
+            "think": False,
+            "keep_alive": self.config.keep_alive_seconds,
+            "options": {
+                "temperature": self.config.temperature,
+                "seed": self.config.seed,
+                "num_ctx": self.config.num_ctx,
+                "num_predict": self.config.num_predict,
+            },
+        }
+        try:
+            with httpx.Client(
+                base_url=self.config.base_url,
+                timeout=httpx.Timeout(
+                    self.config.timeout_seconds,
+                    connect=self.config.connect_timeout_seconds,
+                ),
+                trust_env=False,
+                follow_redirects=False,
+                transport=self.transport,
+            ) as client:
+                self._ensure_local_model(client, vision=True)
+                response = _ChatResponse.model_validate_json(
+                    self._post(client, "/api/chat", body)
+                )
+                if response.message.tool_calls:
+                    raise LlmResponseValidationError()
+                return response_model.model_validate_json(response.message.content)
+        except httpx.TimeoutException:
+            raise LlmTimeoutError() from None
+        except httpx.TransportError:
+            raise LlmUnavailableError() from None
+        except ValidationError:
+            raise LlmResponseValidationError() from None
+
+    def _ensure_local_model(
+        self, client: httpx.Client, *, vision: bool = False
+    ) -> None:
         """Проверяет, что модель локальная и поддерживает генерацию текста."""
         info = _ModelInfo.model_validate_json(
             self._post(client, "/api/show", {"model": self.model_name})
@@ -165,6 +217,10 @@ class OllamaLlmProvider(LlmProvider):
         if "completion" not in info.capabilities:
             raise LlmConfigurationError(
                 "Настроенная модель не поддерживает генерацию текста."
+            )
+        if vision and "vision" not in info.capabilities:
+            raise LlmConfigurationError(
+                "Настроенная модель не поддерживает изображения."
             )
 
     def _post(self, client: httpx.Client, path: str, body: dict) -> bytes:
