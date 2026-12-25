@@ -1,14 +1,18 @@
+import json
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
 import pytest
+import zxingcpp
 from PIL import Image
 from sqlalchemy import func, select
 
 from backend.app.main import app
 from backend.app.models import Receipt
-from backend.app.services.receipt import receipt_pipeline
+from backend.app.ocr.vision_receipt import QwenReceiptProvider, VisionReceipt
+from backend.app.services.receipt import receipt_pipeline, receipt_processing_service
 from backend.app.storage.factory import get_object_storage
 from backend.app.workers.jobs import process_receipt
 from backend.tests.integration.test_receipts_api import (
@@ -60,7 +64,6 @@ def test_heif_preview_upload_and_delete(client, db_session, receipt_storage):
         assert image.size == (72, 48)
     assert db_session.scalar(select(func.count()).select_from(Receipt)) == 0
     assert not receipt_storage
-
     upload = client.post("/api/receipts/upload", files=files)
     assert upload.status_code == 201
     body = upload.json()
@@ -74,6 +77,121 @@ def test_heif_preview_upload_and_delete(client, db_session, receipt_storage):
     assert saved.content == preview.content
     assert client.delete(receipt_url).status_code == 204
     assert not receipt_storage
+
+
+def test_qwen_heif_review_to_analytics(client, receipt_storage, monkeypatch, tmp_path):
+    fiscal = "t=20261223T1130&s=100.00&fn=1234567890123456&i=123&fp=456&n=1"
+    code = zxingcpp.write_barcode_to_image(
+        zxingcpp.create_barcode(fiscal, zxingcpp.QRCode), scale=8
+    )
+    with Image.fromarray(code).convert("RGB") as image, BytesIO() as output:
+        image.save(output, format="HEIF")
+        original = output.getvalue()
+    answer = VisionReceipt(
+        store_name="Тестовая сеть",
+        purchase_datetime="2026-12-22T11:31",
+        total_amount="101.00",
+        items=[("Товар клубничн", "*1ШТ.", "100.00", "100.00")],
+    )
+
+    def handle(request):
+        if request.url.path == "/api/show":
+            return httpx.Response(200, json={"capabilities": ["vision", "completion"]})
+        assert json.loads(request.content)["messages"][0]["images"]
+        return httpx.Response(
+            200,
+            json={
+                "done": True,
+                "done_reason": "stop",
+                "message": {"role": "assistant", "content": answer.model_dump_json()},
+            },
+        )
+
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text(
+        json.dumps(
+            {
+                "Тестовая сеть": {"Товар клубничн": "Товар клубничный"},
+                "Другая сеть": {"Хлеб": "Хлеб пшеничный"},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    settings = receipt_pipeline.receipt_vlm_settings.model_copy(
+        update={"enabled": True, "qr_weights": tmp_path, "product_dictionary": catalog}
+    )
+    monkeypatch.setattr(receipt_pipeline, "receipt_vlm_settings", settings)
+    monkeypatch.setattr(receipt_processing_service, "receipt_vlm_settings", settings)
+    monkeypatch.setattr(
+        receipt_pipeline,
+        "parsing_settings",
+        receipt_pipeline.parsing_settings.model_copy(
+            update={"timezone": "Europe/Moscow"}
+        ),
+    )
+    provider = QwenReceiptProvider(settings)
+    provider.provider.transport = httpx.MockTransport(handle)
+    monkeypatch.setattr(receipt_pipeline, "QwenReceiptProvider", lambda _: provider)
+    register_and_login(client)
+
+    def process_upload(image_bytes):
+        upload = client.post(
+            "/api/receipts/upload",
+            files={"file": ("iphone.HEIC", image_bytes, "image/heic")},
+        )
+        assert upload.status_code == 201
+        receipt_id = upload.json()["receipt_id"]
+        process_receipt(receipt_id)
+        url = f"/api/receipts/{receipt_id}"
+        return url, client.get(url).json()
+
+    url, receipt = process_upload(original)
+    assert (receipt["receipt_status"], receipt["processing_status"]) == (
+        "needs_review",
+        "succeeded",
+    )
+    assert receipt["total_amount"] == "100.00"
+    assert receipt["purchase_datetime"].startswith("2026-12-23")
+    assert receipt["parsing_report"]["fiscal_qr"]["operation"] == "1"
+    item = receipt["items"][0]
+    item_id = item["receipt_item_id"]
+    suggested = receipt["parsing_report"]["product_name_suggestions"][item_id]
+    change = client.patch(f"{url}/items/{item_id}", json={"normalized_name": suggested})
+    assert change.status_code == 200
+    assert change.json()["raw_name"] == "Товар клубничн"
+    assert change.json()["normalized_name"] == "Товар клубничный"
+    assert client.post(f"{url}/confirm").status_code == 200
+    summary = client.get(
+        "/api/analytics/summary",
+        params={"date_from": "2026-12-23", "date_to": "2026-12-23", "timezone": "UTC"},
+    ).json()
+    assert summary["purchase_count"] == 1
+    assert summary["total_amount"] == "100.00"
+
+    def distinct_photo(color):
+        with Image.fromarray(code).convert("RGB") as image, BytesIO() as output:
+            image.paste(color, (0, 0, 10, 10))
+            image.save(output, format="HEIF")
+            return output.getvalue()
+
+    answer.store_name = "Другая сеть"
+    _, duplicate = process_upload(distinct_photo("gray"))
+    assert duplicate["parsing_report"]["duplicate_receipt_id"] == receipt["receipt_id"]
+    assert list(duplicate["parsing_report"]["product_name_suggestions"].values()) == [
+        "Товар клубничный"
+    ]
+
+    answer.store_name = None
+    _, unknown_store = process_upload(distinct_photo("yellow"))
+    assert list(
+        unknown_store["parsing_report"]["product_name_suggestions"].values()
+    ) == ["Товар клубничный"]
+
+    register_and_login(client, OTHER_USER_PAYLOAD)
+    _, other_user = process_upload(original)
+    assert other_user["parsing_report"].get("duplicate_receipt_id") is None
+    assert other_user["parsing_report"].get("product_name_suggestions") is None
 
 
 @pytest.mark.ocr
