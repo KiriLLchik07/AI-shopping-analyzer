@@ -19,6 +19,7 @@ from backend.app.models.enums import (
 )
 from backend.app.models.receipt import Receipt
 from backend.app.ocr.vision_receipt import VISION_PREFIX
+from backend.app.repositories.product_catalog_repository import ProductCatalogRepository
 from backend.app.repositories.receipt_processing_repository import (
     ReceiptProcessingRepository,
 )
@@ -316,8 +317,8 @@ class ReceiptProcessingService:
                 ):
                     store_name = parsed.store_name
                 names = suggest_product_names(
-                    session,
-                    receipt,
+                    ProductCatalogRepository(session),
+                    receipt.receipt_id,
                     result.items,
                     store_name,
                     receipt_vlm_settings.product_dictionary,

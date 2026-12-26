@@ -3,14 +3,12 @@ from collections import defaultdict
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
+from uuid import UUID
 
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
-from backend.app.models import Receipt, ReceiptItem
-from backend.app.models.enums import ReceiptReviewStatus
 from backend.app.parsing.names import normalize_item_name
+from backend.app.repositories.product_catalog_repository import ProductCatalogRepository
 from backend.app.schemas.items import ReceiptItemData
 
 MIN_SIMILARITY = 0.88
@@ -74,49 +72,42 @@ def _find_name(
 
 
 def suggest_product_names(
-    session: Session,
-    receipt: Receipt,
+    repository: ProductCatalogRepository,
+    receipt_id: UUID,
     items: tuple[ReceiptItemData, ...],
     store: str | None,
     catalog_path: Path | None,
 ) -> dict[int, str]:
-    """Ищет подсказки в сети и затем в подтверждённых покупках владельца."""
+    """Ищет подсказки сначала по сети, затем по всему общему каталогу."""
     if not items:
         return {}
+    store_key = normalize_item_name(store or "")
+    aliases = [normalize_item_name(item.raw_name) or item.raw_name for item in items]
+    same_store = (
+        repository.find_matches(receipt_id, set(aliases), store_key)
+        if store_key
+        else {}
+    )
     catalog = {}
-    if catalog_path is not None and store:
+    if catalog_path is not None and store_key:
         try:
-            catalog = load_product_catalog(catalog_path).get(
-                normalize_item_name(store) or "", {}
-            )
+            catalog = load_product_catalog(catalog_path).get(store_key, {})
         except (OSError, ValidationError):
             catalog = {}
     chain_entries: dict[str, set[str]] = defaultdict(set)
     for name, result in catalog.items():
         chain_entries[normalize_item_name(name) or ""].add(result)
 
-    personal: dict[str, set[str]] = defaultdict(set)
-    query = (
-        select(ReceiptItem.raw_name, ReceiptItem.normalized_name)
-        .join(Receipt, Receipt.receipt_id == ReceiptItem.receipt_id)
-        .where(
-            Receipt.receipt_user_id == receipt.receipt_user_id,
-            Receipt.receipt_id != receipt.receipt_id,
-            Receipt.receipt_status == ReceiptReviewStatus.CONFIRMED,
-            Receipt.confirmed_at.is_not(None),
-        )
-        .order_by(Receipt.confirmed_at.desc())
-        .limit(1000)
-    )
-    for name, accepted in session.execute(query):
-        personal[normalize_item_name(name) or ""].add(accepted or name)
+    for item, alias in zip(items, aliases, strict=True):
+        if alias not in same_store and chain_entries:
+            candidate = _find_name(item.raw_name, chain_entries, allow_article=True)
+            if candidate is not None:
+                same_store[alias] = candidate
+    shared = repository.find_matches(receipt_id, set(aliases) - same_store.keys())
+    matches = same_store | shared
     suggestions = {}
-    for index, item in enumerate(items):
-        candidate = _find_name(item.raw_name, chain_entries, allow_article=True)
-        if candidate is None:
-            candidate = _find_name(item.raw_name, personal)
-        if candidate is not None and normalize_item_name(
-            candidate
-        ) != normalize_item_name(item.raw_name):
+    for index, alias in enumerate(aliases):
+        candidate = matches.get(alias)
+        if candidate is not None and normalize_item_name(candidate) != alias:
             suggestions[index] = candidate
     return suggestions
