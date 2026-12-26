@@ -9,9 +9,11 @@ import zxingcpp
 from PIL import Image
 from sqlalchemy import func, select
 
+from backend.app.image_processing.paddle_orientation import PaddleOrientationDetector
 from backend.app.main import app
 from backend.app.models import Receipt
 from backend.app.ocr.vision_receipt import QwenReceiptProvider, VisionReceipt
+from backend.app.schemas.orientation import OrientationPrediction
 from backend.app.services.receipt import receipt_pipeline, receipt_processing_service
 from backend.app.storage.factory import get_object_storage
 from backend.app.workers.jobs import process_receipt
@@ -80,6 +82,11 @@ def test_heif_preview_upload_and_delete(client, db_session, receipt_storage):
 
 
 def test_qwen_heif_review_to_analytics(client, receipt_storage, monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        PaddleOrientationDetector,
+        "predict",
+        lambda self, image: OrientationPrediction(correction_angle=0, confidence=1.0),
+    )
     fiscal = "t=20261223T1130&s=100.00&fn=1234567890123456&i=123&fp=456&n=1"
     code = zxingcpp.write_barcode_to_image(
         zxingcpp.create_barcode(fiscal, zxingcpp.QRCode), scale=8
