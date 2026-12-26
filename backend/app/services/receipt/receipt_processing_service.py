@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.app.core.config import setting
+from backend.app.core.config import receipt_vlm_settings, setting
 from backend.app.core.exceptions import (
     ConflictError,
     ReceiptNotFoundError,
@@ -18,6 +18,8 @@ from backend.app.models.enums import (
     ReceiptReviewStatus,
 )
 from backend.app.models.receipt import Receipt
+from backend.app.ocr.vision_receipt import VISION_PREFIX
+from backend.app.repositories.product_catalog_repository import ProductCatalogRepository
 from backend.app.repositories.receipt_processing_repository import (
     ReceiptProcessingRepository,
 )
@@ -28,6 +30,7 @@ from backend.app.schemas.processing import (
     ReceiptProcessingResult,
     ReceiptProcessTicket,
 )
+from backend.app.services.receipt.product_dictionary import suggest_product_names
 from backend.app.services.receipt.receipt_categorization_service import (
     ReceiptCategorizationService,
 )
@@ -303,12 +306,30 @@ class ReceiptProcessingService:
                 raise ReceiptProcessingConflictError()
 
             mark_ready_for_review(receipt)
+            parsed = result.parsed_receipt
+            names = None
+            if parsed is not None and (result.raw_ocr_text or "").startswith(
+                VISION_PREFIX
+            ):
+                store_name = receipt.store_name
+                if store_name is None and "store_name" not in (
+                    receipt.manually_updated_fields or ()
+                ):
+                    store_name = parsed.store_name
+                names = suggest_product_names(
+                    ProductCatalogRepository(session),
+                    receipt.receipt_id,
+                    result.items,
+                    store_name,
+                    receipt_vlm_settings.product_dictionary,
+                )
             repository.store_result(
                 receipt=receipt,
                 items=ReceiptCategorizationService(session).suggest_items(result.items),
                 raw_ocr_text=result.raw_ocr_text,
                 parsed_receipt=result.parsed_receipt,
                 saved_at=datetime.now(UTC),
+                name_suggestions=names,
             )
 
         return SaveProcessingOutcome.SAVED

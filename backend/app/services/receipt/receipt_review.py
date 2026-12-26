@@ -62,8 +62,8 @@ def begin_manual_review(receipt: Receipt) -> bool:
 def confirm(
     receipt: Receipt,
     load_items: Callable[[], Sequence[ReceiptItem]],
-) -> None:
-    """Подтверждает чек после проверки даты покупки, позиций и итоговой суммы."""
+) -> Sequence[ReceiptItem] | None:
+    """Подтверждает чек после проверки и возвращает позиции нового подтверждения."""
     if receipt.receipt_status not in {
         ReceiptReviewStatus.NEEDS_REVIEW,
         ReceiptReviewStatus.CONFIRMED,
@@ -73,12 +73,18 @@ def confirm(
         receipt.receipt_status == ReceiptReviewStatus.CONFIRMED
         and receipt.confirmed_at is not None
     ):
-        return
+        return None
     if receipt.purchase_datetime is None:
         raise BusinessRuleError("Укажите дату покупки перед подтверждением.")
+    fiscal_qr = (receipt.parsing_report or {}).get("fiscal_qr")
+    if fiscal_qr and fiscal_qr.get("operation") in {"2", "4"}:
+        raise BusinessRuleError(
+            "Возврат по фискальному QR пока нельзя подтвердить как покупку."
+        )
 
     try:
-        items = [ReceiptItemData.model_validate(item) for item in load_items()]
+        receipt_items = load_items()
+        items = [ReceiptItemData.model_validate(item) for item in receipt_items]
     except ValidationError as error:
         raise BusinessRuleError(
             "Проверьте значения товарных позиций: числа должны быть "
@@ -90,3 +96,4 @@ def confirm(
     )
     receipt.receipt_status = ReceiptReviewStatus.CONFIRMED
     receipt.confirmed_at = datetime.now(UTC)
+    return receipt_items

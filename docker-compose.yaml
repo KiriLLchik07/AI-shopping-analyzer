@@ -119,9 +119,13 @@ services:
       IMAGE_ORIENTATION_MODEL_DIR: /models/doc-orientation
       OCR_DEVICE: cpu
       OCR_MODEL_DIR: /models/ocr
+      RECEIPT_VLM_BASE_URL: ${RECEIPT_VLM_BASE_URL:-http://host.docker.internal:11434}
+      RECEIPT_VLM_QR_WEIGHTS: /models/wechat-qrcode
     volumes:
       - ./backend/models/doc-orientation:/models/doc-orientation:ro
       - ./backend/models/ocr:/models/ocr:ro
+      - ./backend/models/wechat-qrcode:/models/wechat-qrcode:ro
+      - ./backend/models/receipt-catalog:/models/receipt-catalog:ro
     depends_on:
       backend:
         condition: service_healthy

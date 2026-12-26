@@ -30,7 +30,11 @@ export type Receipt = {
   processing_error_message: string | null
   raw_ocr_text: string | null
   ocr_confidence: number | null
-  parsing_report?: { warnings?: string[] } | null
+  parsing_report?: {
+    warnings?: string[]
+    duplicate_receipt_id?: string | null
+    product_name_suggestions?: Record<string, string> | null
+  } | null
   orientation_report?: { needs_review: boolean; review_reason: string | null } | null
 }
 export type ReceiptItem = {

@@ -2,6 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -50,6 +51,19 @@ class ReceiptTotalsCheck(BaseModel):
     missing_amount_count: int = Field(ge=0)
 
 
+class FiscalReceiptQr(BaseModel):
+    """Описывает реквизиты локально прочитанного фискального QR."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    purchase_datetime: datetime
+    has_seconds: bool = False
+    total_amount: Amount
+    drive: str = Field(pattern=r"^(?:[0-9]{12}|[0-9]{16})$")
+    document: str = Field(pattern=r"^[0-9]{1,10}$")
+    sign: str = Field(pattern=r"^[0-9]{1,10}$")
+    operation: Literal["1", "2", "3", "4"]
+
+
 class ReceiptParsingReport(BaseModel):
     """Описывает извлечённые реквизиты чека, предупреждения и сверку итогов."""
 
@@ -61,6 +75,9 @@ class ReceiptParsingReport(BaseModel):
     warnings: tuple[NonBlankText, ...] = ()
     totals_check: ReceiptTotalsCheck | None = None
     item_confidence_method: Literal["min_ocr_fragment_v1"] | None = None
+    fiscal_qr: FiscalReceiptQr | None = None
+    duplicate_receipt_id: UUID | None = None
+    product_name_suggestions: dict[UUID, str] | None = None
 
 
 class ReceiptParsingResult(ReceiptParsingReport):

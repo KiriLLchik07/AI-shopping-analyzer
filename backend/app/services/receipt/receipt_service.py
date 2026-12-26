@@ -21,6 +21,7 @@ from backend.app.models.object_cleanup_task import ObjectCleanupTask
 from backend.app.models.receipt import Receipt, ReceiptItem
 from backend.app.parsing.names import normalize_item_name
 from backend.app.repositories.category_repository import CategoryRepository
+from backend.app.repositories.product_catalog_repository import ProductCatalogRepository
 from backend.app.repositories.receipt_repository import ReceiptRepository
 from backend.app.schemas.items import ReceiptItemData
 from backend.app.schemas.request import (
@@ -53,6 +54,7 @@ class ReceiptService:
         self.db_session = db_session
         self.repository = ReceiptRepository(db_session)
         self.category_repository = CategoryRepository(db_session)
+        self.product_catalog_repository = ProductCatalogRepository(db_session)
 
     def get_receipts(
         self, user_id: UUID, params: ReceiptListParams
@@ -136,7 +138,9 @@ class ReceiptService:
     def confirm_receipt(self, receipt_id: UUID, user_id: UUID) -> Receipt:
         """Проверяет чек владельца и сохраняет подтверждение покупки."""
         receipt = self.get_receipt_by_id(receipt_id, user_id, for_update=True)
-        confirm(receipt, lambda: self.repository.get_receipt_items(receipt_id))
+        items = confirm(receipt, lambda: self.repository.get_receipt_items(receipt_id))
+        if items is not None:
+            self.product_catalog_repository.replace_entries(receipt, items)
         self.db_session.commit()
         self.db_session.refresh(receipt)
         return receipt

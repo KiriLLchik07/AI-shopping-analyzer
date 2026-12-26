@@ -10,6 +10,7 @@ from backend.app.core.config import setting
 from backend.app.db.session import SessionLocal
 from backend.app.models import Receipt, ReceiptItem, User
 from backend.app.models.enums import ProcessingStatus, ReceiptReviewStatus
+from backend.app.ocr.vision_receipt import VisionUnavailableError
 from backend.app.schemas.processing import ReceiptProcessingResult
 from backend.app.schemas.request import ReceiptItemCreateRequest
 from backend.app.services.receipt.receipt_pipeline import ReceiptPipeline
@@ -99,8 +100,10 @@ def test_backoff_and_retry_limit(receipt_id, pipeline):
     assert not advance_due_receipt()
 
 
-def test_retry_recovers_and_saves_items_once(receipt_id, pipeline):
+@pytest.mark.parametrize("error_type", [TimeoutError, VisionUnavailableError])
+def test_retry_recovers_and_saves_items_once(receipt_id, pipeline, error_type):
     pipeline.failures = 1
+    pipeline.error = error_type("private provider error")
     assert advance_due_receipt()
     run_queue()
     release_scheduled(receipt_id)

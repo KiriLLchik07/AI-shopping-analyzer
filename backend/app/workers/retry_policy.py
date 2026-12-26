@@ -19,6 +19,7 @@ from sqlalchemy.exc import OperationalError
 from backend.app.core.logging import log_context
 from backend.app.core.receipt_processing_errors import is_processing_timeout
 from backend.app.db.session import SessionLocal
+from backend.app.ocr.vision_receipt import VisionUnavailableError
 from backend.app.schemas.processing_metrics import MetricOutcome, ProcessingStage
 from backend.app.services.infra.processing_metrics_service import processing_metrics
 from backend.app.services.receipt.receipt_processing_service import (
@@ -51,7 +52,11 @@ def is_interruption_error(error: BaseException) -> bool:
 
 def is_retryable_error(error: BaseException) -> bool:
     """Определяет, допускает ли ошибка автоматический повтор обработки."""
-    if is_interruption_error(error) or is_processing_timeout(error):
+    if (
+        isinstance(error, VisionUnavailableError)
+        or is_interruption_error(error)
+        or is_processing_timeout(error)
+    ):
         return True
     if isinstance(error, OperationalError):
         sqlstate = getattr(error.orig, "sqlstate", None) or ""

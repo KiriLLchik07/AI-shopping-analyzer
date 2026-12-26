@@ -107,6 +107,7 @@ function ReceiptContent({ id }: { id: string }) {
   const actionPending =
     confirm.isPending || reprocess.isPending || reviewManually.isPending || removeReceipt.isPending
   const parsingWarnings = [...new Set(data.parsing_report?.warnings ?? [])]
+  const duplicateReceiptId = data.parsing_report?.duplicate_receipt_id
   let orientationWarning: string | null = null
   if (data.orientation_report?.needs_review) {
     orientationWarning =
@@ -220,6 +221,9 @@ function ReceiptContent({ id }: { id: string }) {
                 <li key={warning}>{warning}</li>
               ))}
             </ul>
+            {duplicateReceiptId && (
+              <Link to={`/receipts/${duplicateReceiptId}`}>Открыть ранее загруженный чек</Link>
+            )}
           </div>
         </Callout.Root>
       )}
