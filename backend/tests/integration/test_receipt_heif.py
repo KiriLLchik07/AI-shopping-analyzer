@@ -191,7 +191,9 @@ def test_qwen_heif_review_to_analytics(client, receipt_storage, monkeypatch, tmp
     register_and_login(client, OTHER_USER_PAYLOAD)
     _, other_user = process_upload(original)
     assert other_user["parsing_report"].get("duplicate_receipt_id") is None
-    assert other_user["parsing_report"].get("product_name_suggestions") is None
+    assert list(other_user["parsing_report"]["product_name_suggestions"].values()) == [
+        "Товар клубничный"
+    ]
 
 
 @pytest.mark.ocr
