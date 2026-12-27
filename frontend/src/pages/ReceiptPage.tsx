@@ -108,13 +108,6 @@ function ReceiptContent({ id }: { id: string }) {
     confirm.isPending || reprocess.isPending || reviewManually.isPending || removeReceipt.isPending
   const parsingWarnings = [...new Set(data.parsing_report?.warnings ?? [])]
   const duplicateReceiptId = data.parsing_report?.duplicate_receipt_id
-  let orientationWarning: string | null = null
-  if (data.orientation_report?.needs_review) {
-    orientationWarning =
-      data.orientation_report.review_reason === 'model_rotation_disabled'
-        ? 'Фото могло остаться повёрнутым. Проверьте ориентацию и распознанный текст.'
-        : 'Не удалось надёжно определить ориентацию фото. Проверьте распознанный текст.'
-  }
   const needsReview = data.receipt_status === 'needs_review'
   const hasItems = data.items.length > 0
   const incompleteItems = data.items.some(
@@ -211,12 +204,11 @@ function ReceiptContent({ id }: { id: string }) {
             <Callout.Text>Ошибка распознавания: {data.processing_error_message}</Callout.Text>
           </Callout.Root>
         )}
-      {(orientationWarning || parsingWarnings.length > 0) && (
+      {parsingWarnings.length > 0 && (
         <Callout.Root color="amber" className="receipt-warnings">
           <div>
             <strong>Предупреждения распознавания</strong>
             <ul>
-              {orientationWarning && <li>{orientationWarning}</li>}
               {parsingWarnings.map((warning) => (
                 <li key={warning}>{warning}</li>
               ))}
