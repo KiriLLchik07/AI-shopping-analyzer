@@ -4,11 +4,17 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from backend.app.categorization.catalog import (
+    DEFAULT_CATEGORIES,
+    VISION_CATEGORY_VERSION,
+    default_category_id,
+)
 from backend.app.core.config import ReceiptVlmSettings
 from backend.app.llm.exceptions import LlmConfigurationError, LlmTimeoutError
 from backend.app.llm.ollama_provider import OllamaLlmProvider
 from backend.app.ocr.vision_receipt import (
     VISION_PREFIX,
+    CategorizedVisionReceipt,
     VisionEvidence,
     VisionReceipt,
     adapt_vision_receipt,
@@ -47,6 +53,7 @@ def test_vision_receipt_keeps_valid_fields_and_checks_qr():
         (None, None),
     ]
     assert parsed.items[0].raw_name == "Молоко 2,5%"
+    assert parsed.items[0].suggested_category_id is None
     assert parsed.items[2].total_price == Decimal("50.00")
     assert any("Позиция 2: количество × цена" in warning for warning in parsed.warnings)
     assert any(
@@ -54,6 +61,33 @@ def test_vision_receipt_keeps_valid_fields_and_checks_qr():
     )
     assert any("Дата и время по фото" in warning for warning in parsed.warnings)
     assert any("Итог по фото" in warning for warning in parsed.warnings)
+
+
+def test_vision_receipt_keeps_positions_and_validates_model_categories():
+    model = CategorizedVisionReceipt(
+        store_name=None,
+        purchase_datetime=None,
+        total_amount="300.00",
+        items=[
+            ("Перец красный", "1", "100.00", "100.00", "продукты"),
+            ("Неясная позиция", "1", "100.00", "100.00", "несуществующая категория"),
+            ("Позиция без категории", "1", "100.00", "100.00", None),
+        ],
+    )
+    schema = CategorizedVisionReceipt.model_json_schema()
+    assert schema["properties"]["items"]["items"]["prefixItems"][-1]["enum"] == [
+        *DEFAULT_CATEGORIES,
+        None,
+    ]
+    raw = VISION_PREFIX + VisionEvidence(receipt=model).model_dump_json()
+    parsed = adapt_vision_receipt(raw, ReceiptParser())
+    assert [item.suggested_category_id for item in parsed.items] == [
+        default_category_id(name) for name in ("продукты", "прочее", "прочее")
+    ]
+    assert all(
+        item.category_rule_version == VISION_CATEGORY_VERSION for item in parsed.items
+    )
+    assert all(item.total_price == Decimal("100.00") for item in parsed.items)
 
 
 @pytest.mark.parametrize("fiscal_amount", [None, "0.00"])
