@@ -1,4 +1,10 @@
 services:
+  ollama:
+    profiles: [llm]
+  ollama-init:
+    profiles: [llm]
+  llm-worker:
+    profiles: [llm]
   postgres:
     container_name: ai-shopping-frontend-smoke-postgres
     env_file: !reset []
@@ -48,8 +54,11 @@ services:
     environment: *smoke-environment
   worker:
     env_file: !reset []
+    depends_on:
+      ollama-init: !reset null
     environment:
       <<: *smoke-environment
+      RECEIPT_VLM_ENABLED: "false"
       IMAGE_ORIENTATION_DEVICE: cpu
       IMAGE_ORIENTATION_MODEL_DIR: /models/doc-orientation
       OCR_DEVICE: cpu

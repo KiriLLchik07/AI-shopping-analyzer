@@ -82,14 +82,14 @@ OCR или LLM. Проверяются вход, cookie, восстановле�
 Из корня репозитория:
 
 ```powershell
-docker compose up -d --build
+docker compose up -d
 docker compose ps
 ```
 
 Остановите локальные Vite и backend перед запуском, чтобы освободить порты.
 Сайт: http://localhost:5173. API и Swagger: http://localhost:8000/docs.
-После первой сборки для обычного запуска достаточно `docker compose up -d`.
-Frontend, backend, worker, PostgreSQL, Redis и MinIO запускаются в Compose.
+После изменения кода выполните `just build` из корня репозитория.
+Frontend, backend, воркеры, PostgreSQL, Redis, MinIO и Ollama запускаются в Compose.
 Backend применяет миграции перед запуском API; worker и frontend ждут его readiness.
 
 Для первоначальной настройки подготовьте `infra/postgres/postgres.env`,
@@ -108,28 +108,15 @@ Nginx допускает тело запроса до 32 MiB, но прикла�
 Порты можно изменить переменными `FRONTEND_PORT` и `BACKEND_PORT`.
 В dev-режиме Vite продолжает использовать `VITE_API_BASE_URL=http://localhost:8000`.
 
-### Локальная Ollama для контейнера backend
+### Ollama в Compose
 
-Ollama остаётся на Windows. Compose задаёт backend адрес
-`http://host.docker.internal:11434`, который можно переопределить переменной `LLM_BASE_URL`.
-Ollama должна быть запущена и доступна из Docker. Для временного запуска в PowerShell:
-
-```powershell
-$env:OLLAMA_HOST="0.0.0.0:11434"
-ollama serve
-```
-
-Если приложение Ollama уже запущено, сначала завершите его, чтобы освободить порт.
-Этот bind разрешает подключения не только с loopback: ограничьте доступ к 11434
-в Windows Firewall локальной машиной/Docker, не публикуйте Ollama в интернете.
-Проверка из backend-контейнера:
+Воркеры подключаются к `http://ollama:11434` внутри Docker. Модель
+`qwen3.5:9b-q4_K_M` хранится в постоянном томе. Установленные веса можно
+проверить командой:
 
 ```powershell
-docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal:11434/api/version', timeout=3).status)"
+docker compose exec ollama ollama list
 ```
-
-Модель `qwen3.5:9b-q4_K_M` должна быть заранее скачана в Ollama. Readiness приложения не зависит от Ollama:
-при её недоступности чеки и аналитика работают, генерация отчёта возвращает понятную ошибку.
 
 ### Изолированный Docker smoke
 
