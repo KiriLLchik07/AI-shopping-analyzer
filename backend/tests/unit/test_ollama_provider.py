@@ -305,6 +305,12 @@ def test_oversized_response_is_closed_and_rejected():
         "http://127.0.0.1:11434?key=secret",
         "ftp://localhost",
         "http://localhost:0",
+        "http://ollama",
+        "http://ollama:11435",
+        "https://ollama:11434",
+        "http://ollama:11434/api",
+        "http://ollama.example.com:11434",
+        "http://user:pass@ollama:11434",
     ],
 )
 def test_settings_reject_nonlocal_or_ambiguous_urls(url):
@@ -319,6 +325,8 @@ def test_settings_reject_nonlocal_or_ambiguous_urls(url):
         "http://127.0.0.1:11434/",
         "http://[::1]:11434",
         "http://host.docker.internal:11434",
+        "http://ollama:11434",
+        "http://ollama:11434/",
     ],
 )
 def test_local_and_docker_urls_are_supported(url):
