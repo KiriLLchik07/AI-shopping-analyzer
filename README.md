@@ -24,8 +24,8 @@
 | База данных | PostgreSQL, SQLAlchemy, Alembic |
 | Фоновые задачи и сессии | Redis, RQ, отдельный worker |
 | Фотографии | MinIO (S3) |
-| Распознавание | PaddleOCR / PaddlePaddle, Pillow; worker на CPU |
-| LLM-отчёты | Ollama, `qwen3.5:4b` |
+| Распознавание | Ollama, `qwen3.5:9b-q4_K_M`, Pillow, локальная модель ориентации |
+| LLM-отчёты | Ollama, `qwen3.5:9b-q4_K_M` |
 | Запуск | Docker Compose, Nginx |
 | Проверки | pytest, Vitest, Playwright, Ruff, Prettier |
 
@@ -59,7 +59,8 @@ Copy-Item backend/.env.docker.example backend/.env.docker
 
 ### 2. Подготовить локальные OCR-модели
 
-Worker использует заранее скачанные веса PaddleOCR. Разместите их так:
+Для подготовки фото нужна локальная модель ориентации. Если используете
+режим PaddleOCR, добавьте его веса в папку `ocr`:
 
 ```text
 backend/models/
@@ -102,12 +103,12 @@ JPEG, PNG, WebP и HEIC/HEIF до 25 МиБ и 20 млн пикселей. Фо�
 Для следующих запусков достаточно `docker compose up -d`.
 После изменения кода пересоберите образы с `--build`.
 
-### 4. Подключить Ollama для отчётов
+### 4. Подключить Ollama для чеков и отчётов
 
 Скачайте модель, если она ещё не установлена:
 
 ```powershell
-ollama pull qwen3.5:4b
+ollama pull qwen3.5:9b-q4_K_M
 ```
 
 После подготовки окружения запускайте приложение и Ollama одной командой:
@@ -123,11 +124,11 @@ just start-ai
 завершается с сообщением о причине. Веса скачиваются отдельно командой `ollama pull`.
 Для обычного запуска Compose используйте `just start`.
 
-### 5. Включить пилот Qwen для чеков
+### 5. Настроить Qwen для чеков
 
-По умолчанию чеки обрабатывает PaddleOCR. Для пилота нужна локальная модель
-`qwen3.5:9b-q4_K_M`. Включите режим в `backend/.env.docker` для Compose
-или в `backend/.env.backend` для обычного запуска воркера:
+По умолчанию Qwen 9B распознаёт чеки и генерирует отчёты. Их параметры можно
+переопределить в `backend/.env.docker` для Compose или в `backend/.env.backend`
+для запуска вне Docker:
 
 ```dotenv
 RECEIPT_VLM_ENABLED=true
