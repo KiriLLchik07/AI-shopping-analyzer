@@ -128,7 +128,7 @@ ollama serve
 docker compose exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal:11434/api/version', timeout=3).status)"
 ```
 
-Модель `qwen3.5:4b` должна быть заранее скачана в Ollama. Readiness приложения не зависит от Ollama:
+Модель `qwen3.5:9b-q4_K_M` должна быть заранее скачана в Ollama. Readiness приложения не зависит от Ollama:
 при её недоступности чеки и аналитика работают, генерация отчёта возвращает понятную ошибку.
 
 ### Изолированный Docker smoke

@@ -144,7 +144,7 @@ class LlmSettings(BaseSettings):
     provider: Literal["ollama"] = "ollama"
     base_url: str = "http://127.0.0.1:11434"
     model_name: str = Field(
-        default="qwen3.5:4b",
+        default="qwen3.5:9b-q4_K_M",
         min_length=1,
         max_length=128,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$",
@@ -213,13 +213,7 @@ class LlmSettings(BaseSettings):
 class ReceiptVlmSettings(LlmSettings):
     """Описывает отдельные настройки Qwen для фотографий чеков."""
 
-    enabled: bool = False
-    model_name: str = Field(
-        default="qwen3.5:9b-q4_K_M",
-        min_length=1,
-        max_length=128,
-        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$",
-    )
+    enabled: bool = True
     timeout_seconds: float = Field(default=210, gt=0, le=240, allow_inf_nan=False)
     num_ctx: int = Field(default=6144, ge=2048, le=32768)
     num_predict: int = Field(default=3072, ge=128, le=8192)

@@ -81,7 +81,8 @@ try {
     $services = ($composeJson -join "`n" | ConvertFrom-Json).services
     $reportUrl = [uri]$services.'llm-worker'.environment.LLM_BASE_URL
     $receiptEnv = $services.worker.environment
-    $visionEnabled = $receiptEnv.RECEIPT_VLM_ENABLED -match '^(1|on|t|true|y|yes)$'
+    $visionEnabled = $null -eq $receiptEnv.RECEIPT_VLM_ENABLED -or
+        $receiptEnv.RECEIPT_VLM_ENABLED -match '^(1|on|t|true|y|yes)$'
 
     $ollamaReady = $false
     try {

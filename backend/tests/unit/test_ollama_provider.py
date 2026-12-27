@@ -61,11 +61,11 @@ def test_local_schema_request_and_response():
     value = provider(handle)
     assert value.generate(request(), response_model=Summary) == Summary(summary="Отчёт")
     assert value.provider_name == "ollama"
-    assert value.model_name == "qwen3.5:4b"
+    assert value.model_name == "qwen3.5:9b-q4_K_M"
     assert [r.url.path for r in seen] == ["/api/show", "/api/chat"]
     assert all(r.url.host == "127.0.0.1" for r in seen)
     body = json.loads(seen[-1].content)
-    assert body["model"] == "qwen3.5:4b"
+    assert body["model"] == "qwen3.5:9b-q4_K_M"
     assert body["format"] == Summary.model_json_schema()
     assert body["stream"] is body["think"] is False
     assert body["options"] == {
@@ -266,7 +266,7 @@ def test_cloud_alias_or_embedding_model_never_receives_payload(info):
     with pytest.raises(LlmConfigurationError):
         provider(handle).generate(request(), response_model=Summary)
     assert len(seen) == 1
-    assert json.loads(seen[0].content) == {"model": "qwen3.5:4b"}
+    assert json.loads(seen[0].content) == {"model": "qwen3.5:9b-q4_K_M"}
 
 
 def test_oversized_response_is_closed_and_rejected():

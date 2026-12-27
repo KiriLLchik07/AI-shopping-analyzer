@@ -2,8 +2,10 @@ from unittest.mock import Mock
 
 import pytest
 
+from backend.app.core.config import ReceiptVlmSettings
 from backend.app.core.receipt_processing_errors import get_safe_processing_error
 from backend.app.ocr.exceptions import OcrConfigurationError, OcrRecognitionError
+from backend.app.ocr.vision_receipt import QwenReceiptProvider
 from backend.app.schemas.ocr import OcrResult
 from backend.app.services.receipt.receipt_pipeline import (
     UnconfiguredReceiptPipeline,
@@ -22,10 +24,28 @@ def test_pipeline_delegates_to_provider_and_keeps_metadata():
     provider.recognize.assert_called_with(b"image")
 
 
-def test_production_factory_connects_provider_without_loading_sdk(monkeypatch):
+def test_production_factory_uses_qwen_by_default(monkeypatch):
+    from backend.app.services.receipt import receipt_pipeline
+
+    monkeypatch.delenv("RECEIPT_VLM_ENABLED", raising=False)
+    monkeypatch.delenv("RECEIPT_VLM_MODEL_NAME", raising=False)
+    monkeypatch.setattr(
+        receipt_pipeline, "receipt_vlm_settings", ReceiptVlmSettings(_env_file=None)
+    )
+    monkeypatch.setattr(receipt_pipeline, "get_object_storage", Mock)
+    monkeypatch.setattr(receipt_pipeline, "get_image_orientation_normalizer", Mock)
+    provider = get_receipt_pipeline().ocr_provider
+    assert isinstance(provider, QwenReceiptProvider)
+    assert provider.config.model_name == "qwen3.5:9b-q4_K_M"
+
+
+def test_production_factory_connects_paddle_when_qwen_is_disabled(monkeypatch):
     from backend.app.services.receipt import receipt_pipeline
 
     provider = Mock()
+    monkeypatch.setattr(
+        receipt_pipeline, "receipt_vlm_settings", ReceiptVlmSettings(enabled=False)
+    )
     monkeypatch.setattr(receipt_pipeline, "get_ocr_provider", lambda: provider)
     monkeypatch.setattr(receipt_pipeline, "get_object_storage", Mock)
     monkeypatch.setattr(receipt_pipeline, "get_image_orientation_normalizer", Mock)
