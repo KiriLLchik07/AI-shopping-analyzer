@@ -22,6 +22,7 @@ DEFAULT_CATEGORIES = (
     "прочее",
 )
 FALLBACK_CATEGORY = "прочее"
+VISION_CATEGORY_VERSION = "qwen-v1"
 
 
 def default_category_id(name: str) -> UUID:

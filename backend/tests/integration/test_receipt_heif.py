@@ -9,10 +9,14 @@ import zxingcpp
 from PIL import Image
 from sqlalchemy import func, select
 
+from backend.app.categorization.catalog import (
+    VISION_CATEGORY_VERSION,
+    default_category_id,
+)
 from backend.app.image_processing.paddle_orientation import PaddleOrientationDetector
 from backend.app.main import app
 from backend.app.models import Receipt
-from backend.app.ocr.vision_receipt import QwenReceiptProvider, VisionReceipt
+from backend.app.ocr.vision_receipt import CategorizedVisionReceipt, QwenReceiptProvider
 from backend.app.schemas.orientation import OrientationPrediction
 from backend.app.services.receipt import receipt_pipeline, receipt_processing_service
 from backend.app.storage.factory import get_object_storage
@@ -94,11 +98,11 @@ def test_qwen_heif_review_to_analytics(client, receipt_storage, monkeypatch, tmp
     with Image.fromarray(code).convert("RGB") as image, BytesIO() as output:
         image.save(output, format="HEIF")
         original = output.getvalue()
-    answer = VisionReceipt(
+    answer = CategorizedVisionReceipt(
         store_name="Тестовая сеть",
         purchase_datetime="2026-12-22T11:31",
         total_amount="101.00",
-        items=[("Товар клубничн", "*1ШТ.", "100.00", "100.00")],
+        items=[("Товар клубничн", "*1ШТ.", "100.00", "100.00", "продукты")],
     )
 
     def handle(request):
@@ -162,12 +166,21 @@ def test_qwen_heif_review_to_analytics(client, receipt_storage, monkeypatch, tmp
     assert receipt["purchase_datetime"].startswith("2026-12-23")
     assert receipt["parsing_report"]["fiscal_qr"]["operation"] == "1"
     item = receipt["items"][0]
+    products = str(default_category_id("продукты"))
+    assert item["category_id"] == item["suggested_category_id"] == products
+    assert item["category_rule_version"] == VISION_CATEGORY_VERSION
     item_id = item["receipt_item_id"]
     suggested = receipt["parsing_report"]["product_name_suggestions"][item_id]
     change = client.patch(f"{url}/items/{item_id}", json={"normalized_name": suggested})
     assert change.status_code == 200
     assert change.json()["raw_name"] == "Товар клубничн"
     assert change.json()["normalized_name"] == "Товар клубничный"
+    assert change.json()["category_id"] == products
+    manual = str(default_category_id("сладкое"))
+    override = client.patch(f"{url}/items/{item_id}", json={"category_id": manual})
+    assert override.status_code == 200
+    assert override.json()["category_id"] == manual
+    assert override.json()["suggested_category_id"] == products
     assert client.post(f"{url}/confirm").status_code == 200
     summary = client.get(
         "/api/analytics/summary",

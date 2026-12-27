@@ -10,6 +10,12 @@
 @start:
     docker compose up -d
 
+[windows]
+[script('powershell.exe', '-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File')]
+@start-ai:
+    & .\infra\start-local.ps1
+    exit $LASTEXITCODE
+
 @build:
     docker compose up -d --build
 

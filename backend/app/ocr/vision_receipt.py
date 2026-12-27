@@ -2,8 +2,21 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    WithJsonSchema,
+)
 
+from backend.app.categorization.catalog import (
+    DEFAULT_CATEGORIES,
+    FALLBACK_CATEGORY,
+    VISION_CATEGORY_VERSION,
+    default_category_id,
+)
 from backend.app.core.config import ReceiptVlmSettings
 from backend.app.llm.exceptions import (
     LlmConfigurationError,
@@ -32,15 +45,23 @@ QUANTITY = re.compile(r"(\*?)\s*([0-9]+(?:[.,][0-9]+)?)\s*([A-Za-zА-Яа-яЁё
 AMOUNT = TypeAdapter(ItemAmount)
 COUNT = TypeAdapter(ItemQuantity)
 TextField = Annotated[str, Field(max_length=1024)] | None
+CategoryField = Annotated[
+    TextField, WithJsonSchema({"enum": [*DEFAULT_CATEGORIES, None]})
+]
+VisionItem = tuple[TextField, TextField, TextField, TextField]
+CategorizedVisionItem = tuple[TextField, TextField, TextField, TextField, CategoryField]
 PROMPT = (
     "Распознай кассовый чек по напечатанному тексту. Верни магазин в store_name, "
     "местные дату и время покупки в purchase_datetime в формате YYYY-MM-DDTHH:MM "
     "или с секундами, если они напечатаны, и итог к оплате в total_amount. "
     "В items верни покупки массивами [название как напечатано, количество, цена за единицу, "
-    "сумма позиции после скидки]. Цифры в названии оставляй в названии. "
+    "сумма позиции после скидки, категория]. Цифры в названии оставляй в названии. "
     "Цену за единицу и сумму позиции читай из соответствующих колонок. "
     "Верни каждую покупку один раз, сохраняя повторяющиеся покупки. "
-    "Числа возвращай строками. Если поле не читается, верни null."
+    "Числа возвращай строками. Если поле не читается, верни null. "
+    f"Для каждого товара выбери одну категорию по его смыслу из списка: {', '.join(DEFAULT_CATEGORIES)}. "
+    "Обычные ингредиенты и свежие продукты относятся к категории «продукты». "
+    "Выбирай «прочее», если товар невозможно уверенно отнести ни к одной категории."
 )
 
 
@@ -51,9 +72,13 @@ class VisionReceipt(BaseModel):
     store_name: TextField
     purchase_datetime: TextField
     total_amount: TextField
-    items: list[tuple[TextField, TextField, TextField, TextField]] = Field(
-        max_length=300
-    )
+    items: list[VisionItem | CategorizedVisionItem] = Field(max_length=300)
+
+
+class CategorizedVisionReceipt(VisionReceipt):
+    """Описывает ответ Qwen с категорией в каждой позиции."""
+
+    items: list[CategorizedVisionItem] = Field(max_length=300)
 
 
 class VisionEvidence(BaseModel):
@@ -81,7 +106,7 @@ class QwenReceiptProvider(OcrProvider):
         fiscal = read_fiscal_qr(image, self.config.qr_weights)
         try:
             receipt = self.provider.generate_image(
-                image, PROMPT, response_model=VisionReceipt
+                image, PROMPT, response_model=CategorizedVisionReceipt
             )
         except LlmConfigurationError:
             raise OcrConfigurationError(
@@ -133,7 +158,9 @@ def adapt_vision_receipt(raw: str, parser: ReceiptParser) -> ReceiptParsingResul
     qr = evidence.fiscal_qr
     warnings = []
     items = []
-    for line, (name, count, price, amount) in enumerate(data.items, start=1):
+    for line, (name, count, price, amount, *category_fields) in enumerate(
+        data.items, start=1
+    ):
         name = (name or "").strip()
         if not name or len(name) > 256:
             warnings.append(f"Позиция {line}: проверьте название.")
@@ -158,9 +185,17 @@ def adapt_vision_receipt(raw: str, parser: ReceiptParser) -> ReceiptParsingResul
                 warnings.append(
                     f"Позиция {line}: количество × цена = {calculated:.2f} ₽, сумма строки — {total_price:.2f} ₽. Проверьте числа и скидку."
                 )
+        category = None
+        if category_fields:
+            proposed = (category_fields[0] or "").strip().casefold()
+            category = proposed if proposed in DEFAULT_CATEGORIES else FALLBACK_CATEGORY
         items.append(
             ParsedReceiptItem(
                 raw_name=name,
+                suggested_category_id=default_category_id(category)
+                if category
+                else None,
+                category_rule_version=VISION_CATEGORY_VERSION if category else None,
                 quantity=quantity,
                 unit=unit,
                 unit_price=unit_price,

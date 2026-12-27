@@ -518,7 +518,7 @@ def check_receipt_review(browser, base_url):
     context = browser.new_context()
     api = Api(signed_in=True)
     api.receipt.update(
-        parsing_report={"warnings": ["Проверьте итог распознавания."]},
+        parsing_report={"warnings": []},
         orientation_report={
             "needs_review": True,
             "review_reason": "low_confidence",
@@ -532,10 +532,16 @@ def check_receipt_review(browser, base_url):
 
     expect(page.get_by_text("Покупка:", exact=False).first).to_be_visible()
     expect(page.get_by_text("Загрузка:", exact=False).first).to_be_visible()
+    warnings = page.get_by_text("Предупреждения распознавания", exact=True)
+    expect(warnings).to_have_count(0)
+
+    api.receipt["parsing_report"] = {"warnings": ["Проверьте итог распознавания."]}
+    page.reload()
+    expect(warnings).to_be_visible()
     expect(page.get_by_text("Проверьте итог распознавания.")).to_be_visible()
     expect(
         page.get_by_text("Не удалось надёжно определить ориентацию фото.", exact=False)
-    ).to_be_visible()
+    ).to_have_count(0)
 
     name = page.get_by_label("Название товара МОЛОКО")
     name.fill("Несохранённое название")
