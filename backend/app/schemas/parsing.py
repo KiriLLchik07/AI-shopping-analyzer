@@ -19,6 +19,12 @@ class ParsedReceiptItem(BaseModel):
 
     raw_name: NonBlankText
     normalized_name: NonBlankText | None = None
+    suggested_category_id: UUID | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    category_rule_version: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     quantity: Quantity | None = None
     unit: NonBlankText | None = None
     unit_price: Amount | None = None
