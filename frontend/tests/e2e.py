@@ -397,7 +397,7 @@ class Api:
                     "period_start": body["month"],
                     "period_end": "2026-10-31",
                     "created_at": "2026-10-21T10:30:00Z",
-                    "model_name": "qwen3.5:4b",
+                    "model_name": "qwen3.5:9b-q4_K_M",
                     "timezone": body["timezone"],
                     "input_data": {
                         "current": {"total_amount": "8274.60", "purchase_count": 12},

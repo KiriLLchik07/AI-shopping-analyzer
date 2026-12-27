@@ -219,11 +219,16 @@ def test_qwen_heif_review_to_analytics(client, receipt_storage, monkeypatch, tmp
 @pytest.mark.ocr
 @pytest.mark.parametrize("filename", ["receipt_019.HEIC", "receipt_028.HEIC"])
 def test_original_iphone_heic_runs_through_receipt_worker(
-    client, receipt_storage, filename
+    client, receipt_storage, filename, monkeypatch
 ):
     source = Path(__file__).parents[1] / "fixtures/ocr/v2/images_heic" / filename
     if not source.is_file():
         pytest.skip("The private iPhone photo fixture is unavailable")
+    monkeypatch.setattr(
+        receipt_pipeline,
+        "receipt_vlm_settings",
+        receipt_pipeline.receipt_vlm_settings.model_copy(update={"enabled": False}),
+    )
     original = source.read_bytes()
     files = {"file": (source.name, original, "image/heic")}
     register_and_login(client)
