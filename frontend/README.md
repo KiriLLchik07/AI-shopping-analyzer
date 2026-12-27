@@ -88,7 +88,7 @@ docker compose ps
 
 Остановите локальные Vite и backend перед запуском, чтобы освободить порты.
 Сайт: http://localhost:5173. API и Swagger: http://localhost:8000/docs.
-После изменения кода в запущенном проекте выполните `just build` из корня репозитория.
+После изменения кода выполните `just build` из корня репозитория.
 Frontend, backend, воркеры, PostgreSQL, Redis, MinIO и Ollama запускаются в Compose.
 Backend применяет миграции перед запуском API; worker и frontend ждут его readiness.
 
