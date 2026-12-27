@@ -175,10 +175,14 @@ class LlmSettings(BaseSettings):
     def validate_local_url(cls, value: str) -> str:
         """Проверяет адрес локального Ollama и удаляет завершающую косую черту."""
         parsed = urlsplit(value)
+        compose_address = value.rstrip("/") == "http://ollama:11434"
         if (
             parsed.scheme not in {"http", "https"}
-            or parsed.hostname
-            not in {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+            or (
+                not compose_address
+                and parsed.hostname
+                not in {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+            )
             or parsed.username is not None
             or parsed.password is not None
             or parsed.query

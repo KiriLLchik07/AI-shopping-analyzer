@@ -1,4 +1,48 @@
+x-ollama-image: &ollama-image ollama/ollama:0.40.6
+x-ollama-model: &ollama-model qwen3.5:9b-q4_K_M
+x-ollama-url: &ollama-url http://ollama:11434
+x-ollama-context: &ollama-context "6144"
+
 services:
+  ollama:
+    image: *ollama-image
+    environment:
+      OLLAMA_HOST: "0.0.0.0:11434"
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama_models:/root/.ollama/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "OLLAMA_HOST=127.0.0.1:11434 ollama list >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  ollama-init:
+    image: *ollama-image
+    environment:
+      OLLAMA_HOST: *ollama-url
+      OLLAMA_MODEL: *ollama-model
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if ollama show "$$OLLAMA_MODEL" >/dev/null 2>&1; then
+          echo "Ollama model $$OLLAMA_MODEL is already available."
+        else
+          ollama pull "$$OLLAMA_MODEL"
+        fi
+    depends_on:
+      ollama:
+        condition: service_healthy
+
   postgres:
     image: postgres:17-alpine
     container_name: ai-shopping-analyzer-postgres
@@ -71,7 +115,8 @@ services:
     env_file:
       - ./backend/.env.docker
     environment:
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434}
+      LLM_BASE_URL: *ollama-url
+      LLM_MODEL_NAME: *ollama-model
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     healthcheck:
@@ -119,7 +164,9 @@ services:
       IMAGE_ORIENTATION_MODEL_DIR: /models/doc-orientation
       OCR_DEVICE: cpu
       OCR_MODEL_DIR: /models/ocr
-      RECEIPT_VLM_BASE_URL: ${RECEIPT_VLM_BASE_URL:-http://host.docker.internal:11434}
+      RECEIPT_VLM_BASE_URL: *ollama-url
+      RECEIPT_VLM_MODEL_NAME: *ollama-model
+      RECEIPT_VLM_NUM_CTX: *ollama-context
       RECEIPT_VLM_QR_WEIGHTS: /models/wechat-qrcode
     volumes:
       - ./backend/models/doc-orientation:/models/doc-orientation:ro
@@ -135,6 +182,8 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
+      ollama-init:
+        condition: service_completed_successfully
     restart: unless-stopped
     stop_signal: SIGTERM
     stop_grace_period: 6m
@@ -148,12 +197,17 @@ services:
     env_file:
       - ./backend/.env.docker
     environment:
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434}
+      LLM_BASE_URL: *ollama-url
+      LLM_MODEL_NAME: *ollama-model
+      LLM_NUM_CTX: *ollama-context
+      LLM_TIMEOUT_SECONDS: "180"
     depends_on:
       backend:
         condition: service_healthy
       postgres:
         condition: service_healthy
+      ollama-init:
+        condition: service_completed_successfully
     restart: unless-stopped
     stop_grace_period: 20m
 
@@ -161,3 +215,4 @@ volumes:
   postgres_data:
   redis_data:
   minio_data:
+  ollama_models:
